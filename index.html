@@ -1,146 +1,840 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#14272d">
-  <meta name="description" content="ROUNDUP — Suis tes entraînements, mesure tes progrès.">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0a0a0c" />
   <title>ROUNDUP — Ton sport. Tes progrès.</title>
   <style>
-    :root{color-scheme:dark;--bg:#0e191d;--panel:#17272d;--panel2:#20343a;--mint:#62e6b0;--muted:#a8b9b9;--line:#2b4146;--danger:#ff7777}
-    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:#f4f8f6;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    button,input,select,textarea{font:inherit} button{cursor:pointer}
-    .app{max-width:620px;margin:auto;min-height:100vh;padding:env(safe-area-inset-top) 16px calc(22px + env(safe-area-inset-bottom))}
-    header{padding:22px 4px 18px;display:flex;align-items:center;justify-content:space-between}
-    .brand{display:flex;gap:10px;align-items:center;font-weight:900;letter-spacing:2px;font-size:20px}
-    .logo{width:38px;height:38px;border-radius:12px;background:#203d3b;display:grid;place-items:center;color:var(--mint);font-size:23px}
-    .pill{font-size:11px;color:var(--mint);border:1px solid #326b58;border-radius:20px;padding:6px 9px;letter-spacing:1px}
-    .hero{background:linear-gradient(135deg,#19343a,#14272d);border:1px solid #29444a;border-radius:23px;padding:23px;margin-bottom:16px}
-    .eyebrow{font-size:11px;color:var(--mint);letter-spacing:1.6px;font-weight:800}
-    h1{font-size:30px;line-height:1.12;margin:9px 0 7px} .sub{color:var(--muted);font-size:14px;line-height:1.5}
-    .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
-    .stat{background:#263e43;border-radius:15px;padding:14px}.stat small{display:block;color:#b8caca;font-size:12px}.stat strong{display:block;color:var(--mint);font-size:25px;margin-top:5px}
-    nav{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;background:#17272d;padding:6px;border:1px solid var(--line);border-radius:15px;margin:16px 0}
-    nav button{border:0;border-radius:10px;background:transparent;color:var(--muted);padding:11px 5px;font-size:13px;font-weight:700}
-    nav button.active{background:#2b4548;color:var(--mint)}
-    .section{display:none}.section.active{display:block}
-    h2{font-size:21px;margin:8px 0 5px}.muted{color:var(--muted);font-size:13px}
-    .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:17px;margin:12px 0}
-    .card-title{font-weight:800;margin-bottom:13px}
-    .field{margin:13px 0}.field label{display:block;font-size:13px;color:#c5d3d1;margin-bottom:7px}
-    input,select,textarea{width:100%;border:1px solid #385057;background:#102025;color:#fff;border-radius:11px;padding:12px;outline:none}
-    textarea{min-height:75px;resize:vertical}
-    input:focus,select:focus,textarea:focus{border-color:var(--mint)}
-    .primary{width:100%;border:0;background:var(--mint);color:#10251f;font-weight:900;border-radius:12px;padding:14px;margin-top:8px}
-    .secondary{border:1px solid var(--line);background:#20343a;color:#eaf4f0;border-radius:10px;padding:10px 12px}
-    .danger{color:var(--danger);border-color:#704448;background:#352328}
-    .range-row{display:flex;justify-content:space-between;align-items:center}.range-row strong{color:var(--mint);font-size:20px}
-    input[type=range]{padding:0;accent-color:var(--mint)}
-    .progress{height:9px;border-radius:20px;background:#314348;overflow:hidden;margin:12px 0 7px}.progress span{height:100%;display:block;background:var(--mint);border-radius:20px}
-    .session{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}.session:last-child{border:0}
-    .session-icon{width:42px;height:42px;background:#263e43;border-radius:13px;display:grid;place-items:center;font-size:20px}
-    .session-main{flex:1;min-width:0}.session-main b{display:block;font-size:14px}.session-main small{color:var(--muted);font-size:12px}
-    .minutes{font-weight:800;color:var(--mint);white-space:nowrap}
-    .empty{text-align:center;padding:25px 10px;color:var(--muted);line-height:1.6}
-    .foot{text-align:center;color:#718889;font-size:11px;padding:22px 0}
-    .toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#d8fff0;color:#10251f;padding:12px 17px;border-radius:12px;font-weight:700;display:none;box-shadow:0 8px 30px #0008;z-index:5}
-    .install{display:none;margin:10px 0 16px;background:#24453d;border:1px solid #39745e;border-radius:13px;padding:12px;color:#dffff1;font-size:13px;line-height:1.45}
-    @media(min-width:600px){.app{padding-top:22px}}
+    :root {
+      --bg: #0a0a0c;
+      --surface: #121318;
+      --surface-2: #191b22;
+      --border: #262934;
+      --text: #ffffff;
+      --text-dim: #8e93a4;
+      --primary: #e2ff32;
+      --primary-text: #0a0a0c;
+      --danger: #ff4d4d;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding-bottom: 90px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .wrap { max-width: 560px; margin: 0 auto; padding: 18px 16px; }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .logo {
+      font-weight: 900;
+      font-size: 1.05rem;
+      letter-spacing: 0.06em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .logo-tag {
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    /* Install Banner */
+    .ios-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .ios-banner strong { color: var(--text); }
+    .banner-close {
+      background: none;
+      border: none;
+      color: var(--text-dim);
+      font-size: 1rem;
+      cursor: pointer;
+      padding: 2px 6px;
+    }
+
+    /* Hero */
+    .hero { margin-bottom: 22px; }
+    .kicker {
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--primary);
+      text-transform: uppercase;
+    }
+    .hero h1 {
+      font-size: 1.85rem;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      margin: 4px 0 6px;
+      line-height: 1.15;
+    }
+    .hero p {
+      color: var(--text-dim);
+      font-size: 0.9rem;
+    }
+
+    .hero-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .stat-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .stat-box span {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--text-dim);
+    }
+    .stat-box strong {
+      display: block;
+      font-size: 1.4rem;
+      font-weight: 800;
+      margin-top: 2px;
+      color: var(--text);
+    }
+
+    /* Sections */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .section h2 {
+      font-size: 1.2rem;
+      font-weight: 800;
+      margin: 2px 0 14px;
+    }
+
+    /* Goal & Progress */
+    .goal-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.86rem;
+      margin-bottom: 8px;
+    }
+    .goal-top strong { color: var(--primary); }
+    .btn-mini {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .bar-bg {
+      width: 100%;
+      height: 10px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+    .goal-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--text-dim);
+    }
+
+    /* Discipline Breakdown (New Feature matching V1 DA) */
+    .period-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .period-tab {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .period-tab.active {
+      background: var(--primary);
+      color: var(--primary-text);
+      border-color: var(--primary);
+    }
+    .disc-row { margin-bottom: 11px; }
+    .disc-row:last-child { margin-bottom: 0; }
+    .disc-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      margin-bottom: 4px;
+    }
+    .disc-bar-bg {
+      height: 6px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .disc-bar-fill {
+      height: 100%;
+      background: var(--primary);
+      border-radius: 999px;
+    }
+
+    /* Form */
+    .field-label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-dim);
+      margin: 14px 0 8px;
+    }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pill-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .pill-btn.active {
+      background: var(--primary);
+      color: var(--primary-text);
+      border-color: var(--primary);
+    }
+
+    input[type="number"], input[type="date"], textarea {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 11px 12px;
+      border-radius: 10px;
+      font-size: 0.92rem;
+      outline: none;
+    }
+    input[type="number"]:focus, input[type="date"]:focus, textarea:focus {
+      border-color: var(--primary);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--primary);
+      margin-top: 4px;
+    }
+    textarea { min-height: 70px; resize: vertical; }
+
+    .btn-submit {
+      width: 100%;
+      background: var(--primary);
+      color: var(--primary-text);
+      border: none;
+      padding: 14px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 800;
+      margin-top: 18px;
+      cursor: pointer;
+    }
+
+    /* History Items */
+    .entry {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .entry-title { font-weight: 700; font-size: 0.92rem; }
+    .entry-title span { color: var(--primary); }
+    .entry-sub { font-size: 0.78rem; color: var(--text-dim); margin-top: 2px; }
+    .entry-note { font-size: 0.8rem; color: #c7cbd6; margin-top: 6px; font-style: italic; }
+    .btn-del-one {
+      background: none;
+      border: none;
+      color: var(--text-dim);
+      font-size: 0.9rem;
+      cursor: pointer;
+      padding: 4px;
+    }
+    .btn-del-one:hover { color: var(--danger); }
+
+    .history-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .btn-outline {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+    .btn-clear {
+      background: rgba(255, 77, 77, 0.1);
+      border: 1px solid rgba(255, 77, 77, 0.3);
+      color: var(--danger);
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Bottom Anchor Nav (Original V1 behavior) */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(10, 10, 12, 0.92);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-around;
+      padding: 10px 0 calc(10px + env(safe-area-inset-bottom));
+      z-index: 40;
+    }
+    .bottom-bar a {
+      color: var(--text-dim);
+      text-decoration: none;
+      font-size: 0.78rem;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .bottom-bar a:hover, .bottom-bar a:active { color: var(--primary); }
+
+    .toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--primary);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 99;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .footer {
+      text-align: center;
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      margin-top: 20px;
+    }
   </style>
 </head>
 <body>
-<div class="app">
-  <header><div class="brand"><div class="logo">↗</div> ROUNDUP</div><span class="pill">TRAINING TRACKER</span></header>
-  <div id="installTip" class="install">📲 Pour installer ROUNDUP : touche le bouton <b>Partager</b> de Safari, puis <b>Sur l’écran d’accueil</b>.</div>
-  <section class="hero">
-    <div class="eyebrow">YOUR TRAINING. YOUR PROGRESS.</div>
-    <h1>Ton sport.<br> Tes progrès.</h1>
-    <div class="sub">Chaque séance compte. Garde une trace de tes efforts et construis ta progression, entraînement après entraînement.</div>
-    <div class="stats">
-      <div class="stat"><small>Temps enregistré</small><strong id="totalTime">0 min</strong></div>
-      <div class="stat"><small>Séances réalisées</small><strong id="totalSessions">0</strong></div>
+  <div id="toast" class="toast"></div>
+
+  <div class="wrap" id="accueil">
+    <div class="topbar">
+      <div class="logo">↗ ROUNDUP <span class="logo-tag">TRAINING TRACKER</span></div>
     </div>
-  </section>
-  <nav>
-    <button class="active" data-tab="home">⌂ Accueil</button>
-    <button data-tab="add">＋ Séance</button>
-    <button data-tab="history">◷ Historique</button>
+
+    <div class="ios-banner" id="iosBanner">
+      <span>📲 Pour installer ROUNDUP : touche le bouton <strong>Partager</strong> de Safari, puis <strong>Sur l’écran d’accueil</strong>.</span>
+      <button class="banner-close" id="closeBanner">✕</button>
+    </div>
+
+    <div class="hero">
+      <div class="kicker">YOUR TRAINING. YOUR PROGRESS.</div>
+      <h1>Ton sport. Tes progrès.</h1>
+      <p>Chaque séance compte. Garde une trace de tes efforts et construis ta progression, entraînement après entraînement.</p>
+
+      <div class="hero-stats">
+        <div class="stat-box">
+          <span>Temps enregistré</span>
+          <strong id="totalTime">0 min</strong>
+        </div>
+        <div class="stat-box">
+          <span>Séances réalisées</span>
+          <strong id="totalCount">0</strong>
+        </div>
+      </div>
+    </div>
+
+    <!-- TABLEAU DE BORD -->
+    <div class="section">
+      <div class="kicker">TES STATISTIQUES PERSONNELLES</div>
+      <h2>Tableau de bord</h2>
+
+      <div class="goal-top">
+        <span>Objectif hebdomadaire · <strong id="goalPercent">0%</strong></span>
+        <button class="btn-mini" id="editGoalBtn">Modifier</button>
+      </div>
+      <div class="bar-bg">
+        <div class="bar-fill" id="goalBar"></div>
+      </div>
+      <div class="goal-meta">
+        <span id="goalText">0 / 240 min cette semaine</span>
+        <span id="avgIntensity">Intensité moy. : -</span>
+      </div>
+
+      <div class="field-label" style="margin-top: 18px;">Répartition par discipline</div>
+      <div class="period-tabs">
+        <button class="period-tab active" data-period="week">Cette semaine</button>
+        <button class="period-tab" data-period="month">30 jours</button>
+        <button class="period-tab" data-period="all">Tout</button>
+      </div>
+      <div id="disciplineStats">
+        <p style="font-size: 0.84rem; color: var(--text-dim);">Aucune donnée sur cette période.</p>
+      </div>
+
+      <div class="field-label" style="margin-top: 18px;">Dernières séances</div>
+      <div id="recentList">
+        <p style="font-size: 0.84rem; color: var(--text-dim);">Aucun entraînement pour le moment. Ajoute ta première séance pour commencer.</p>
+      </div>
+    </div>
+
+    <!-- NOUVEL ENTRAÎNEMENT -->
+    <div class="section" id="seance">
+      <div class="kicker">ENREGISTRE TA SÉANCE</div>
+      <h2>Nouvel entraînement</h2>
+
+      <label class="field-label">Discipline sportive</label>
+      <div class="pills" id="sportPills">
+        <button type="button" class="pill-btn active" data-val="Boxe">Boxe</button>
+        <button type="button" class="pill-btn" data-val="Musculation">Musculation</button>
+        <button type="button" class="pill-btn" data-val="Course à pied">Course à pied</button>
+        <button type="button" class="pill-btn" data-val="Natation">Natation</button>
+        <button type="button" class="pill-btn" data-val="Fitness">Fitness</button>
+        <button type="button" class="pill-btn" data-val="Vélo">Vélo</button>
+        <button type="button" class="pill-btn" data-val="Autre sport">Autre sport</button>
+      </div>
+
+      <label class="field-label">Type de séance</label>
+      <div class="pills" id="typePills">
+        <button type="button" class="pill-btn active" data-val="Technique">Technique</button>
+        <button type="button" class="pill-btn" data-val="Cardio / Endurance">Cardio / Endurance</button>
+        <button type="button" class="pill-btn" data-val="Force / Musculation">Force / Musculation</button>
+        <button type="button" class="pill-btn" data-val="Récupération">Récupération</button>
+        <button type="button" class="pill-btn" data-val="Compétition">Compétition</button>
+      </div>
+
+      <label class="field-label" for="sessionDate">Date</label>
+      <input type="date" id="sessionDate" />
+
+      <label class="field-label" for="sessionDuration">Durée (minutes)</label>
+      <input type="number" id="sessionDuration" min="1" max="600" value="60" />
+
+      <label class="field-label" for="sessionIntensity">Intensité de la séance : <strong id="intensityDisplay" style="color: var(--primary);">7/10</strong></label>
+      <input type="range" id="sessionIntensity" min="1" max="10" value="7" />
+
+      <label class="field-label" for="sessionNotes">Notes personnelles (facultatif)</label>
+      <textarea id="sessionNotes" placeholder="Sensations, contenu de la séance..."></textarea>
+
+      <button type="button" class="btn-submit" id="saveBtn">Enregistrer ma séance ✓</button>
+    </div>
+
+    <!-- HISTORIQUE SPORTIF -->
+    <div class="section" id="historique">
+      <div class="kicker">JOURNAL COMPLET</div>
+      <h2>Historique sportif (<span id="historyCount">0</span>)</h2>
+
+      <div id="historyList">
+        <p style="font-size: 0.84rem; color: var(--text-dim);">Ton historique est vide.</p>
+      </div>
+
+      <div class="history-actions">
+        <button type="button" class="btn-outline" id="exportCsvBtn">Exporter (CSV)</button>
+        <button type="button" class="btn-outline" id="exportJsonBtn">Sauvegarde (JSON)</button>
+        <button type="button" class="btn-outline" id="importBtn">Importer (JSON/CSV)</button>
+        <button type="button" class="btn-clear" id="clearAllBtn">Tout effacer</button>
+      </div>
+      <input type="file" id="importFile" accept=".json,.csv" style="display: none;" />
+    </div>
+
+    <div class="footer">ROUNDUP · VERSION 1.1 · TES DONNÉES RESTENT SUR CET APPAREIL</div>
+  </div>
+
+  <nav class="bottom-bar">
+    <a href="#accueil"><span>⌂</span>Accueil</a>
+    <a href="#seance"><span>＋</span>Séance</a>
+    <a href="#historique"><span>◷</span>Historique</a>
   </nav>
 
-  <main>
-    <section class="section active" id="home">
-      <h2>Tableau de bord</h2><div class="muted">TES STATISTIQUES PERSONNELLES</div>
-      <div class="card">
-        <div class="card-title">Objectif d'entraînement</div>
-        <div class="field"><label for="goal">Objectif hebdomadaire (minutes)</label><input id="goal" type="number" min="30" max="3000" step="30" value="240"></div>
-        <div class="range-row"><span class="muted">Progression</span><strong id="goalPct">0%</strong></div>
-        <div class="progress"><span id="goalBar" style="width:0%"></span></div>
-        <div class="muted" id="goalText">0 / 240 min enregistrées au total</div>
-      </div>
-      <div class="card"><div class="card-title">Dernières séances</div><div id="recentList" class="empty">Aucun entraînement pour le moment.<br>Ajoute ta première séance pour commencer.</div></div>
-    </section>
+  <script>
+    const KEY_SESSIONS = 'roundup_sessions_v1';
+    const KEY_GOAL = 'roundup_goal_v1';
+    const KEY_BANNER = 'roundup_banner_v1';
 
-    <section class="section" id="add">
-      <h2>Nouvel entraînement</h2><div class="muted">ENREGISTRE TA SÉANCE</div>
-      <form id="sessionForm" class="card">
-        <div class="field"><label for="sport">Discipline sportive</label><select id="sport"><option>Boxe</option><option>Musculation</option><option>Course à pied</option><option>Natation</option><option>Fitness</option><option>Vélo</option><option>Autre sport</option></select></div>
-        <div class="field"><label for="kind">Type de séance</label><select id="kind"><option>Technique</option><option>Cardio / Endurance</option><option>Force / Musculation</option><option>Récupération</option><option>Compétition</option></select></div>
-        <div class="field"><label for="duration">Durée (minutes)</label><input id="duration" type="number" min="1" max="600" value="45" required></div>
-        <div class="field"><div class="range-row"><label for="intensity">Intensité de la séance</label><strong id="intensityValue">7/10</strong></div><input id="intensity" type="range" min="1" max="10" value="7"></div>
-        <div class="field"><label for="notes">Notes personnelles (facultatif)</label><textarea id="notes" maxlength="400" placeholder="Ex : travail du jeu de jambes, endurance..."></textarea></div>
-        <button class="primary" type="submit">Enregistrer ma séance ✓</button>
-      </form>
-    </section>
+    let sessions = JSON.parse(localStorage.getItem(KEY_SESSIONS) || '[]');
+    let weeklyGoal = parseInt(localStorage.getItem(KEY_GOAL) || '240', 10);
+    let statsPeriod = 'week';
+    let confirmTimer = null;
 
-    <section class="section" id="history">
-      <h2>Historique sportif</h2><div class="muted" id="historyCount">0 séance enregistrée</div>
-      <div class="card"><div id="historyList" class="empty">Ton historique est vide.</div></div>
-      <button id="exportBtn" class="secondary">Exporter mes séances (CSV)</button>
-      <button id="clearBtn" class="secondary danger" style="float:right">Tout effacer</button>
-    </section>
-  </main>
-  <div class="foot">ROUNDUP · VERSION 1.0 · TES DONNÉES RESTENT SUR CET APPAREIL</div>
-</div>
-<div class="toast" id="toast"></div>
-<script>
-const KEY='roundup_sessions_v1', GOAL='roundup_goal_v1';
-let sessions=[];
-try{sessions=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(sessions))sessions=[]}catch(e){sessions=[]}
-const $=id=>document.getElementById(id);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function save(){localStorage.setItem(KEY,JSON.stringify(sessions))}
-function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',2300)}
-function showTab(tab){document.querySelectorAll('.section').forEach(x=>x.classList.toggle('active',x.id===tab));document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));}
-document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
-$('intensity').addEventListener('input',e=>$('intensityValue').textContent=e.target.value+'/10');
-$('goal').value=localStorage.getItem(GOAL)||'240';
-$('goal').addEventListener('change',()=>{let n=Math.max(30,Math.min(3000,Number($('goal').value)||240));$('goal').value=n;localStorage.setItem(GOAL,n);render()});
-$('sessionForm').addEventListener('submit',e=>{
- e.preventDefault();const duration=Number($('duration').value);
- if(!Number.isInteger(duration)||duration<1||duration>600){toast('Entre une durée entre 1 et 600 minutes.');return}
- sessions.unshift({id:Date.now(),sport:$('sport').value,kind:$('kind').value,duration,intensity:Number($('intensity').value),notes:$('notes').value.trim(),date:new Date().toLocaleDateString('fr-FR')});
- save();$('notes').value='';render();showTab('history');toast('Séance enregistrée ! 💪');
-});
-function row(s,withDelete=false){return `<div class="session"><div class="session-icon">◉</div><div class="session-main"><b>${esc(s.sport)} · ${esc(s.kind)}</b><small>${esc(s.date)} · Intensité ${s.intensity}/10${s.notes?' · '+esc(s.notes):''}</small></div><span class="minutes">${s.duration} min</span>${withDelete?`<button class="secondary danger delete" data-id="${s.id}" aria-label="Supprimer">×</button>`:''}</div>`}
-function render(){
- const total=sessions.reduce((a,s)=>a+s.duration,0),goal=Number($('goal').value)||240,pct=Math.min(100,Math.round(total/goal*100));
- $('totalTime').textContent=total+' min';$('totalSessions').textContent=sessions.length;
- $('goalPct').textContent=pct+'%';$('goalBar').style.width=pct+'%';$('goalText').textContent=`${total} / ${goal} min enregistrées au total`;
- $('recentList').innerHTML=sessions.length?sessions.slice(0,3).map(s=>row(s)).join(''):'Aucun entraînement pour le moment.<br>Ajoute ta première séance pour commencer.';
- $('historyCount').textContent=sessions.length+' séance'+(sessions.length>1?'s':'')+' enregistrée'+(sessions.length>1?'s':'');
- $('historyList').innerHTML=sessions.length?sessions.map(s=>row(s,true)).join(''):'Ton historique est vide.';
- document.querySelectorAll('.delete').forEach(b=>b.addEventListener('click',()=>{sessions=sessions.filter(s=>String(s.id)!==b.dataset.id);save();render();toast('Séance supprimée')}));
-}
-$('clearBtn').addEventListener('click',()=>{if(confirm('Effacer définitivement toutes les séances enregistrées sur cet appareil ?')){sessions=[];save();render();toast('Historique effacé')}});
-$('exportBtn').addEventListener('click',()=>{
- const rows=[['Date','Sport','Type','Duree_min','Intensite','Notes'],...sessions.map(s=>[s.date,s.sport,s.kind,s.duration,s.intensity,s.notes])];
- const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');
- const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='roundup-entrainements.csv';a.click();URL.revokeObjectURL(url);
-});
-render();
-if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
-if(!window.matchMedia('(display-mode: standalone)').matches && /iPhone|iPad|iPod/.test(navigator.userAgent))$('installTip').style.display='block';
-</script>
-</body></html>
+    document.getElementById('sessionDate').valueAsDate = new Date();
+
+    if (localStorage.getItem(KEY_BANNER) === '1' || window.navigator.standalone) {
+      document.getElementById('iosBanner').style.display = 'none';
+    }
+    document.getElementById('closeBanner').addEventListener('click', () => {
+      document.getElementById('iosBanner').style.display = 'none';
+      localStorage.setItem(KEY_BANNER, '1');
+    });
+
+    function notify(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function bindPills(id) {
+      const box = document.getElementById(id);
+      box.querySelectorAll('.pill-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          box.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+        });
+      });
+    }
+    bindPills('sportPills');
+    bindPills('typePills');
+
+    const slider = document.getElementById('sessionIntensity');
+    slider.addEventListener('input', () => {
+      document.getElementById('intensityDisplay').textContent = slider.value + '/10';
+    });
+
+    document.getElementById('editGoalBtn').addEventListener('click', () => {
+      const input = prompt('Objectif hebdomadaire (en minutes) :', weeklyGoal);
+      const parsed = parseInt(input, 10);
+      if (!isNaN(parsed) && parsed > 0) {
+        weeklyGoal = parsed;
+        localStorage.setItem(KEY_GOAL, weeklyGoal);
+        render();
+        notify('Objectif mis à jour ✓');
+      }
+    });
+
+    document.getElementById('saveBtn').addEventListener('click', () => {
+      const sport = document.querySelector('#sportPills .pill-btn.active').dataset.val;
+      const type = document.querySelector('#typePills .pill-btn.active').dataset.val;
+      const date = document.getElementById('sessionDate').value || new Date().toISOString().slice(0, 10);
+      const duration = parseInt(document.getElementById('sessionDuration').value, 10);
+      const intensity = parseInt(document.getElementById('sessionIntensity').value, 10);
+      const notes = document.getElementById('sessionNotes').value.trim();
+
+      if (!duration || duration <= 0) return notify('Indique une durée valide');
+
+      sessions.unshift({
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        sport,
+        type,
+        date,
+        duration,
+        intensity,
+        notes
+      });
+
+      save();
+      document.getElementById('sessionNotes').value = '';
+      notify('Séance enregistrée ✓');
+    });
+
+    function save() {
+      sessions.sort((a, b) => new Date(b.date) - new Date(a.date));
+      localStorage.setItem(KEY_SESSIONS, JSON.stringify(sessions));
+      render();
+    }
+
+    function getMonday() {
+      const d = new Date();
+      const day = d.getDay();
+      const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+      const monday = new Date(d.setDate(diff));
+      monday.setHours(0, 0, 0, 0);
+      return monday;
+    }
+
+    document.querySelectorAll('.period-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.period-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        statsPeriod = tab.dataset.period;
+        renderDisciplineStats();
+      });
+    });
+
+    function renderDisciplineStats() {
+      const box = document.getElementById('disciplineStats');
+      const monday = getMonday();
+      const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+      const list = sessions.filter(s => {
+        const d = new Date(s.date + 'T00:00:00');
+        if (statsPeriod === 'week') return d >= monday;
+        if (statsPeriod === 'month') return d >= monthAgo;
+        return true;
+      });
+
+      if (!list.length) {
+        box.innerHTML = '<p style="font-size: 0.84rem; color: var(--text-dim);">Aucune séance sur cette période.</p>';
+        return;
+      }
+
+      const total = list.reduce((acc, s) => acc + s.duration, 0);
+      const map = {};
+      list.forEach(s => {
+        if (!map[s.sport]) map[s.sport] = { mins: 0, count: 0 };
+        map[s.sport].mins += s.duration;
+        map[s.sport].count += 1;
+      });
+
+      box.innerHTML = Object.entries(map)
+        .sort((a, b) => b[1].mins - a[1].mins)
+        .map(([sport, info]) => {
+          const pct = Math.round((info.mins / total) * 100);
+          return `
+            <div class="disc-row">
+              <div class="disc-head">
+                <strong>${sport} <span style="color:var(--text-dim); font-weight:400;">(${info.count})</span></strong>
+                <span>${info.mins} min · ${pct}%</span>
+              </div>
+              <div class="disc-bar-bg"><div class="disc-bar-fill" style="width:${pct}%"></div></div>
+            </div>
+          `;
+        }).join('');
+    }
+
+    function esc(str) {
+      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function entryHTML(s, removable) {
+      const dateLabel = new Date(s.date + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+      return `
+        <div class="entry">
+          <div>
+            <div class="entry-title">${esc(s.sport)} · <span>${esc(s.type)}</span></div>
+            <div class="entry-sub">${dateLabel} · ${s.duration} min · Intensité ${s.intensity}/10</div>
+            ${s.notes ? `<div class="entry-note">« ${esc(s.notes)} »</div>` : ''}
+          </div>
+          ${removable ? `<button class="btn-del-one" onclick="removeOne('${s.id}')" title="Supprimer">✕</button>` : ''}
+        </div>
+      `;
+    }
+
+    window.removeOne = function(id) {
+      sessions = sessions.filter(s => s.id !== id);
+      save();
+      notify('Séance supprimée');
+    };
+
+    function render() {
+      const totalMins = sessions.reduce((acc, s) => acc + s.duration, 0);
+      document.getElementById('totalTime').textContent = totalMins + ' min';
+      document.getElementById('totalCount').textContent = sessions.length;
+      document.getElementById('historyCount').textContent = sessions.length;
+
+      const monday = getMonday();
+      const weekMins = sessions
+        .filter(s => new Date(s.date + 'T00:00:00') >= monday)
+        .reduce((acc, s) => acc + s.duration, 0);
+
+      const pct = Math.min(100, Math.round((weekMins / weeklyGoal) * 100));
+      document.getElementById('goalPercent').textContent = pct + '%';
+      document.getElementById('goalBar').style.width = pct + '%';
+      document.getElementById('goalText').textContent = `${weekMins} / ${weeklyGoal} min cette semaine`;
+
+      if (sessions.length) {
+        const avg = (sessions.reduce((acc, s) => acc + s.intensity, 0) / sessions.length).toFixed(1);
+        document.getElementById('avgIntensity').textContent = `Intensité moy. : ${avg}/10`;
+      } else {
+        document.getElementById('avgIntensity').textContent = 'Intensité moy. : -';
+      }
+
+      renderDisciplineStats();
+
+      const recentEl = document.getElementById('recentList');
+      recentEl.innerHTML = sessions.length
+        ? sessions.slice(0, 3).map(s => entryHTML(s, false)).join('')
+        : '<p style="font-size: 0.84rem; color: var(--text-dim);">Aucun entraînement pour le moment. Ajoute ta première séance pour commencer.</p>';
+
+      const histEl = document.getElementById('historyList');
+      histEl.innerHTML = sessions.length
+        ? sessions.map(s => entryHTML(s, true)).join('')
+        : '<p style="font-size: 0.84rem; color: var(--text-dim);">Ton historique est vide.</p>';
+    }
+
+    function download(content, name, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      if (!sessions.length) return notify('Rien à exporter');
+      const head = ['Date', 'Discipline', 'Type', 'Duree_min', 'Intensite', 'Notes'].join(';');
+      const rows = sessions.map(s => [
+        s.date,
+        `"${s.sport.replace(/"/g, '""')}"`,
+        `"${s.type.replace(/"/g, '""')}"`,
+        s.duration,
+        s.intensity,
+        `"${(s.notes || '').replace(/"/g, '""')}"`
+      ].join(';'));
+      download('\uFEFF' + [head, ...rows].join('\n'), `roundup-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
+      notify('CSV exporté ✓');
+    });
+
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      download(
+        JSON.stringify({ weeklyGoal, sessions }, null, 2),
+        `roundup-backup-${new Date().toISOString().slice(0, 10)}.json`,
+        'application/json'
+      );
+      notify('Sauvegarde JSON téléchargée ✓');
+    });
+
+    document.getElementById('importBtn').addEventListener('click', () => {
+      document.getElementById('importFile').click();
+    });
+
+    document.getElementById('importFile').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const raw = ev.target.result;
+          let list = [];
+          if (file.name.endsWith('.json')) {
+            const data = JSON.parse(raw);
+            list = Array.isArray(data) ? data : (data.sessions || []);
+            if (data.weeklyGoal) {
+              weeklyGoal = data.weeklyGoal;
+              localStorage.setItem(KEY_GOAL, weeklyGoal);
+            }
+          } else if (file.name.endsWith('.csv')) {
+            const lines = raw.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+            for (let i = 1; i < lines.length; i++) {
+              const c = lines[i].split(';').map(v => v.replace(/^"|"$/g, '').replace(/""/g, '"'));
+              if (c.length >= 5) {
+                list.push({
+                  id: 'csv_' + i + '_' + Date.now(),
+                  date: c[0],
+                  sport: c[1],
+                  type: c[2],
+                  duration: parseInt(c[3], 10) || 30,
+                  intensity: parseInt(c[4], 10) || 5,
+                  notes: c[5] || ''
+                });
+              }
+            }
+          }
+          const ids = new Set(sessions.map(s => s.id));
+          let added = 0;
+          list.forEach(item => {
+            if (!ids.has(item.id)) {
+              sessions.push(item);
+              added++;
+            }
+          });
+          save();
+          notify(`${added} séance(s) importée(s) ✓`);
+        } catch {
+          notify('Fichier invalide');
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file);
+    });
+
+    const clearBtn = document.getElementById('clearAllBtn');
+    clearBtn.addEventListener('click', () => {
+      if (clearBtn.dataset.ok === '1') {
+        sessions = [];
+        save();
+        clearBtn.dataset.ok = '0';
+        clearBtn.textContent = 'Tout effacer';
+        clearTimeout(confirmTimer);
+        notify('Historique effacé');
+      } else {
+        clearBtn.dataset.ok = '1';
+        clearBtn.textContent = 'Confirmer ?';
+        confirmTimer = setTimeout(() => {
+          clearBtn.dataset.ok = '0';
+          clearBtn.textContent = 'Tout effacer';
+        }, 3500);
+      }
+    });
+
+    render();
