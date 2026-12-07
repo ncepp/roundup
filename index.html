@@ -139,12 +139,12 @@
     }
     .nav-item {
       flex: 1; background: none; border: none; color: var(--text-dim);
-      font-size: 0.84rem; font-weight: 800;
+      font-size: 0.76rem; font-weight: 800;
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-      cursor: pointer; padding: 8px 4px; border-radius: 12px;
+      cursor: pointer; padding: 8px 2px; border-radius: 12px;
     }
     .nav-icon {
-      font-size: 1.45rem; line-height: 1; display: block;
+      font-size: 1.4rem; line-height: 1; display: block;
     }
     .nav-item.active { color: var(--primary); }
   </style>
@@ -288,6 +288,47 @@
         </div>
       </div>
 
+      <div id="view-friends" class="tab-view">
+        <div class="section">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div class="kicker">COMMUNAUTÉ & COMPARAISON</div>
+              <h2 style="margin-bottom:0;">Amis & Comparaison</h2>
+            </div>
+            <button type="button" class="btn-mini" id="friendsImportBtn">📥 Importer un ami (.json)</button>
+          </div>
+          <input type="file" id="friendsFileInput" accept=".json" style="display:none;" />
+          <p style="font-size:0.82rem;color:var(--text-dim);margin-bottom:12px;">
+            Ajoute un ami manuellement ou importe son fichier bilan (.json) pour comparer tes minutes, séances, points et intensité.
+          </p>
+
+          <div class="profile-summary-card">
+            <div style="font-size:0.82rem;font-weight:800;color:var(--primary);margin-bottom:8px;">Ajouter un ami rapidement</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+              <input type="text" id="quickFriendName" placeholder="Nom de l'ami" />
+              <input type="number" id="quickFriendPoints" placeholder="Points (ex: 150)" min="0" />
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <input type="number" id="quickFriendMinutes" placeholder="Minutes (ex: 180)" min="0" />
+              <input type="number" id="quickFriendSessions" placeholder="Séances (ex: 4)" min="0" />
+            </div>
+            <button type="button" class="btn-submit" id="quickAddFriendBtn" style="margin-top:10px;padding:10px;">+ Ajouter à mes amis</button>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 8px;flex-wrap:wrap;">
+            <div style="font-size:0.86rem;font-weight:800;color:var(--primary);">🏆 Classement général</div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="pill-btn active" id="sortByPointsBtn" style="padding:5px 10px;font-size:0.76rem;">Par points</button>
+              <button type="button" class="pill-btn" id="sortByMinutesBtn" style="padding:5px 10px;font-size:0.76rem;">Par minutes</button>
+            </div>
+          </div>
+          <div id="friendsLeaderboardList" style="margin-bottom:14px;"></div>
+
+          <div style="font-size:0.86rem;font-weight:800;color:var(--text-dim);margin-bottom:8px;">Détail des duels</div>
+          <div id="friendsComparisonList"></div>
+        </div>
+      </div>
+
       <div id="view-profile" class="tab-view">
         <div class="section">
           <div class="kicker">MON PROFIL SPORTIF</div>
@@ -340,6 +381,7 @@
     <button type="button" class="nav-item active" data-view="view-dashboard"><span class="nav-icon">⌂</span>Accueil</button>
     <button type="button" class="nav-item" data-view="view-add"><span class="nav-icon">＋</span>Séance</button>
     <button type="button" class="nav-item" data-view="view-history"><span class="nav-icon">📝</span>Séances & Notes</button>
+    <button type="button" class="nav-item" data-view="view-friends"><span class="nav-icon">👥</span>Amis</button>
     <button type="button" class="nav-item" data-view="view-profile"><span class="nav-icon">👤</span>Profil</button>
   </nav>
 
@@ -618,6 +660,8 @@
         </div>
       `).join('') || '<p style="font-size:0.82rem;color:var(--text-dim);">Aucune séance enregistrée.</p>';
 
+      renderFriendsComparison(updatedUser, sessions);
+
       document.getElementById('historyCount').textContent = sessions.length;
       document.getElementById('allSessionsList').innerHTML = sessions.map(s => `
         <div class="entry">
@@ -629,6 +673,151 @@
           <button type="button" class="btn-delete" onclick="deleteSessionById('${s.id}')">Supprimer</button>
         </div>
       `).join('') || '<p style="font-size:0.84rem;color:var(--text-dim);">Aucune séance enregistrée.</p>';
+    }
+
+    document.getElementById('quickAddFriendBtn').addEventListener('click', () => {
+      const name = document.getElementById('quickFriendName').value.trim();
+      const points = parseInt(document.getElementById('quickFriendPoints').value, 10) || 0;
+      const minutes = parseInt(document.getElementById('quickFriendMinutes').value, 10) || 0;
+      const sessionsCount = parseInt(document.getElementById('quickFriendSessions').value, 10) || 0;
+      if (!name) {
+        alert("Indique le nom de ton ami.");
+        return;
+      }
+      const fakeSessions = Array.from({ length: sessionsCount }, (_, i) => ({
+        sport: 'Boxe',
+        duration: sessionsCount > 0 ? Math.round(minutes / sessionsCount) : minutes,
+        intensity: 7,
+        date: new Date(Date.now() - i * 86400000).toISOString().slice(0, 10)
+      }));
+      RoundUpCoach.importFriend(name, points, fakeSessions.length ? fakeSessions : (minutes > 0 ? [{ sport: 'Boxe', duration: minutes, intensity: 7, date: new Date().toISOString().slice(0, 10) }] : []));
+      document.getElementById('quickFriendName').value = '';
+      document.getElementById('quickFriendPoints').value = '';
+      document.getElementById('quickFriendMinutes').value = '';
+      document.getElementById('quickFriendSessions').value = '';
+      renderAll();
+    });
+
+    document.getElementById('friendsImportBtn').addEventListener('click', () => {
+      document.getElementById('friendsFileInput').click();
+    });
+
+    document.getElementById('friendsFileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          RoundUpCoach.importFriend(
+            data.athleteName || file.name.replace('.json', ''),
+            data.points || 0,
+            data.sessions || []
+          );
+          renderAll();
+        } catch {
+          alert('Fichier ami invalide.');
+        }
+        e.target.value = '';
+      };
+      reader.readAsText(file);
+    });
+
+    let friendsSortMode = 'points';
+
+    document.getElementById('sortByPointsBtn').addEventListener('click', () => {
+      friendsSortMode = 'points';
+      document.getElementById('sortByPointsBtn').classList.add('active');
+      document.getElementById('sortByMinutesBtn').classList.remove('active');
+      renderAll();
+    });
+
+    document.getElementById('sortByMinutesBtn').addEventListener('click', () => {
+      friendsSortMode = 'minutes';
+      document.getElementById('sortByMinutesBtn').classList.add('active');
+      document.getElementById('sortByPointsBtn').classList.remove('active');
+      renderAll();
+    });
+
+    function renderFriendsComparison(user, mySessions) {
+      const container = document.getElementById('friendsComparisonList');
+      if (!container) return;
+
+      const myPoints = Number(user.points) || 0;
+      const myMinutes = mySessions.reduce((a, s) => a + (Number(s.duration) || 0), 0);
+      const myCount = mySessions.length;
+      const myAvgInt = myCount ? (mySessions.reduce((a, s) => a + (Number(s.intensity) || 0), 0) / myCount).toFixed(1) : '0.0';
+
+      const friends = RoundUpCoach.getFriends();
+      const boardContainer = document.getElementById('friendsLeaderboardList');
+      const allPlayers = [
+        {
+          id: 'me',
+          name: `${user.name} (Toi)`,
+          points: myPoints,
+          minutes: myMinutes,
+          sessions: myCount,
+          isMe: true
+        },
+        ...friends.map(f => ({
+          id: f.id,
+          name: f.name,
+          points: Number(f.points) || 0,
+          minutes: Number(f.totalMinutes) || 0,
+          sessions: Number(f.sessionsCount) || 0,
+          isMe: false
+        }))
+      ];
+
+      allPlayers.sort((a, b) => {
+        if (friendsSortMode === 'minutes') {
+          return b.minutes - a.minutes || b.points - a.points;
+        }
+        return b.points - a.points || b.minutes - a.minutes;
+      });
+
+      if (boardContainer) {
+        boardContainer.innerHTML = allPlayers.map((p, idx) => {
+          const medal = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : `#${idx + 1}`));
+          return `
+            <div class="entry" style="align-items:center;${p.isMe ? 'border-color:var(--primary);' : ''}">
+              <div>
+                <div class="entry-title">${medal} ${esc(p.name)}</div>
+                <div class="entry-sub">${p.sessions} séance(s)</div>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-weight:800;color:${friendsSortMode === 'points' ? 'var(--primary)' : 'var(--text)'};font-size:0.9rem;">${p.points} pts</div>
+                <div style="font-weight:700;color:${friendsSortMode === 'minutes' ? 'var(--primary)' : 'var(--text-dim)'};font-size:0.8rem;">${p.minutes} min</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      container.innerHTML = friends.map(f => {
+        const diffPts = myPoints - (Number(f.points) || 0);
+        const diffMin = myMinutes - (Number(f.totalMinutes) || 0);
+        const diffCount = myCount - (Number(f.sessionsCount) || 0);
+        const fmtDiff = (val, unit) => val > 0 ? `<strong style="color:var(--primary);">+${val} ${unit}</strong>` : (val < 0 ? `<strong style="color:var(--danger);">${val} ${unit}</strong>` : `<strong>Égalité</strong>`);
+
+        return `
+          <div class="entry" style="flex-direction:column;">
+            <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+              <div class="entry-title">👥 Toi (${esc(user.name)}) vs <span>${esc(f.name)}</span></div>
+              <button type="button" class="btn-delete" onclick="removeFriendById('${f.id}'); renderAll();">Retirer</button>
+            </div>
+            <div class="entry-sub" style="margin-top:6px;">
+              <strong>Toi :</strong> ${myPoints} pts · ${myMinutes} min · ${myCount} séance(s) · Int. ${myAvgInt}/10
+            </div>
+            <div class="entry-sub">
+              <strong>${esc(f.name)} :</strong> ${f.points} pts · ${f.totalMinutes} min · ${f.sessionsCount} séance(s) · Int. ${f.avgIntensity}/10
+            </div>
+            <div class="entry-note">
+              Écart avec ${esc(f.name)} : Points ${fmtDiff(diffPts, 'pts')} · Temps ${fmtDiff(diffMin, 'min')} · Séances ${fmtDiff(diffCount, 'séance(s)')}
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
     checkAuthAndRender();
