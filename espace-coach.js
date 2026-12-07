@@ -1,33 +1,44 @@
-// Module : Espace coach (Suivi des progrès des sportifs via import de bilans)
-const COACH_ATHLETES_KEY = 'roundup_coach_athletes_v1';
+// Module : Espace coach dédié (Bascule mode coach + suivi uniquement des profils élèves/amis)
+const COACH_FRIENDS_KEY = 'roundup_coach_friends_v2';
 
 const RoundUpCoach = {
-  getAthletes() {
-    return JSON.parse(localStorage.getItem(COACH_ATHLETES_KEY) || '[]');
+  getFriends() {
+    return JSON.parse(localStorage.getItem(COACH_FRIENDS_KEY) || '[]');
   },
-  importAthleteReport(athleteName, sessions) {
-    const athletes = this.getAthletes();
+
+  saveFriends(list) {
+    localStorage.setItem(COACH_FRIENDS_KEY, JSON.stringify(list));
+  },
+
+  importFriend(friendName, points, sessions) {
+    const list = this.getFriends();
     const totalMinutes = sessions.reduce((a, s) => a + (Number(s.duration) || 0), 0);
     const avgIntensity = sessions.length
       ? +(sessions.reduce((a, s) => a + (Number(s.intensity) || 0), 0) / sessions.length).toFixed(1)
       : 0;
 
-    const record = {
-      id: 'ath_' + Date.now().toString(36),
-      name: athleteName || 'Sportif',
-      updatedAt: new Date().toISOString(),
+    const entry = {
+      id: 'friend_' + Date.now().toString(36),
+      name: (friendName || 'Élève').trim(),
+      points: Number(points) || 0,
       sessionsCount: sessions.length,
       totalMinutes,
       avgIntensity,
-      sessions
+      lastSession: sessions[0] || null,
+      sessions,
+      updatedAt: new Date().toLocaleDateString('fr-FR')
     };
 
-    const existingIdx = athletes.findIndex(a => a.name.toLowerCase() === record.name.toLowerCase());
-    if (existingIdx >= 0) athletes[existingIdx] = record;
-    else athletes.push(record);
+    const idx = list.findIndex(f => f.name.toLowerCase() === entry.name.toLowerCase());
+    if (idx >= 0) list[idx] = entry;
+    else list.push(entry);
 
-    localStorage.setItem(COACH_ATHLETES_KEY, JSON.stringify(athletes));
-    return record;
+    this.saveFriends(list);
+    return entry;
+  },
+
+  removeFriend(id) {
+    this.saveFriends(this.getFriends().filter(f => f.id !== id));
   }
 };
 
