@@ -215,3 +215,88 @@ begin
     alter publication supabase_realtime add table public.coach_links;
   end if;
 end $$;
+
+-- ROUNDUP CLUB : fil d'activite, likes et commentaires.
+create table if not exists public.activity_posts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  session_id uuid not null unique references public.sessions(id) on delete cascade,
+  caption text not null default '',
+  created_at timestamptz not null default now(),
+  constraint activity_posts_caption_length check (char_length(caption) <= 280)
+);
+create table if not exists public.activity_likes (
+  post_id uuid not null references public.activity_posts(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+create table if not exists public.activity_comments (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.activity_posts(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  content text not null check (char_length(content) between 1 and 280),
+  created_at timestamptz not null default now()
+);
+alter table public.activity_posts enable row level security;
+alter table public.activity_likes enable row level security;
+alter table public.activity_comments enable row level security;
+revoke all on public.activity_posts, public.activity_likes, public.activity_comments from anon, authenticated;
+grant select, insert, delete on public.activity_posts to authenticated;
+grant select, insert, delete on public.activity_likes to authenticated;
+grant select, insert, delete on public.activity_comments to authenticated;
+create index if not exists activity_posts_created_idx on public.activity_posts (created_at desc);
+create index if not exists activity_posts_user_idx on public.activity_posts (user_id, created_at desc);
+create index if not exists activity_likes_post_idx on public.activity_likes (post_id);
+create index if not exists activity_comments_post_idx on public.activity_comments (post_id, created_at);
+
+drop policy if exists "Visible activity posts" on public.activity_posts;
+create policy "Visible activity posts" on public.activity_posts for select to authenticated
+using (
+  user_id = (select auth.uid())
+  or (
+    exists (select 1 from public.profiles p where p.id = activity_posts.user_id and p.share_stats = true)
+    and exists (
+      select 1 from public.friendships f where f.status = 'accepted'
+      and ((f.requester_id = (select auth.uid()) and f.addressee_id = activity_posts.user_id)
+        or (f.addressee_id = (select auth.uid()) and f.requester_id = activity_posts.user_id))
+    )
+  )
+  or exists (
+    select 1 from public.coach_links c where c.status = 'accepted'
+    and c.coach_id = (select auth.uid()) and c.athlete_id = activity_posts.user_id
+  )
+);
+drop policy if exists "Users publish own session activity" on public.activity_posts;
+create policy "Users publish own session activity" on public.activity_posts for insert to authenticated
+with check (
+  user_id = (select auth.uid())
+  and exists (select 1 from public.sessions s where s.id = session_id and s.user_id = (select auth.uid()))
+);
+drop policy if exists "Users delete own activity posts" on public.activity_posts;
+create policy "Users delete own activity posts" on public.activity_posts for delete to authenticated
+using (user_id = (select auth.uid()));
+
+drop policy if exists "Read likes on visible posts" on public.activity_likes;
+create policy "Read likes on visible posts" on public.activity_likes for select to authenticated
+using (exists (select 1 from public.activity_posts p where p.id = post_id));
+drop policy if exists "Like visible posts as self" on public.activity_likes;
+create policy "Like visible posts as self" on public.activity_likes for insert to authenticated
+with check (user_id = (select auth.uid()) and exists (select 1 from public.activity_posts p where p.id = post_id));
+drop policy if exists "Remove own likes" on public.activity_likes;
+create policy "Remove own likes" on public.activity_likes for delete to authenticated
+using (user_id = (select auth.uid()));
+
+drop policy if exists "Read comments on visible posts" on public.activity_comments;
+create policy "Read comments on visible posts" on public.activity_comments for select to authenticated
+using (exists (select 1 from public.activity_posts p where p.id = post_id));
+drop policy if exists "Comment on visible posts as self" on public.activity_comments;
+create policy "Comment on visible posts as self" on public.activity_comments for insert to authenticated
+with check (user_id = (select auth.uid()) and exists (select 1 from public.activity_posts p where p.id = post_id));
+drop policy if exists "Delete own comments" on public.activity_comments;
+create policy "Delete own comments" on public.activity_comments for delete to authenticated
+using (user_id = (select auth.uid()));
+
+alter publication supabase_realtime add table public.activity_posts;
+alter publication supabase_realtime add table public.activity_likes;
+alter publication supabase_realtime add table public.activity_comments;
