@@ -295,9 +295,7 @@
               <div class="kicker">COMMUNAUTÉ & COMPARAISON</div>
               <h2 style="margin-bottom:0;">Amis & Comparaison</h2>
             </div>
-            <button type="button" class="btn-mini" id="friendsImportBtn">📥 Importer un ami (.json)</button>
           </div>
-          <input type="file" id="friendsFileInput" accept=".json" style="display:none;" />
           <p style="font-size:0.82rem;color:var(--text-dim);margin-bottom:12px;">
             Retrouve tes amis ROUNDUP et compare leurs statistiques synchronisées en direct.
           </p>
@@ -702,31 +700,6 @@
         </div>
       `).join('') || '<p style="font-size:0.84rem;color:var(--text-dim);">Aucune séance enregistrée.</p>';
     }
-
-    document.getElementById('friendsImportBtn').addEventListener('click', () => {
-      document.getElementById('friendsFileInput').click();
-    });
-
-    document.getElementById('friendsFileInput').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const data = JSON.parse(ev.target.result);
-          RoundUpCoach.importFriend(
-            data.athleteName || file.name.replace('.json', ''),
-            data.points || 0,
-            data.sessions || []
-          );
-          renderAll();
-        } catch {
-          alert('Fichier ami invalide.');
-        }
-        e.target.value = '';
-      };
-      reader.readAsText(file);
-    });
 
     let friendsSortMode = 'points';
 
