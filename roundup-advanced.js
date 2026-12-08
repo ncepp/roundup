@@ -3,7 +3,36 @@
 const $=id=>document.getElementById(id), esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let db,user,students=[],activeChat=null,chatChannel=null;
 function addUI(){
- const st=document.createElement('style');st.textContent='.ru-input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text);margin:5px 0 10px}.ru-inline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.ru-chat-layout{display:grid;grid-template-columns:minmax(95px,.7fr) minmax(0,1.8fr);gap:8px;min-height:280px}.ru-chat-list{border:1px solid var(--border);border-radius:12px;padding:5px;overflow:auto;max-height:420px}.ru-chat-item{display:block;width:100%;text-align:left;padding:9px 5px;border:0;border-radius:8px;background:transparent;color:var(--text);cursor:pointer}.ru-chat-main{border:1px solid var(--border);border-radius:12px;padding:8px;min-width:0}.ru-chat-messages{max-height:320px;min-height:170px;overflow:auto}.ru-bubble{padding:9px;margin:7px 0;border-radius:12px;background:var(--surface-2);overflow-wrap:anywhere}.ru-bubble.mine{margin-left:15%;background:rgba(60,190,130,.15)}#athleteBottomNav{overflow-x:auto}#athleteBottomNav .nav-item{min-width:62px;font-size:.68rem;flex:1 0 auto}@media(max-width:390px){.ru-inline{grid-template-columns:1fr 1fr}.ru-chat-layout{grid-template-columns:90px minmax(0,1fr)}}';document.head.appendChild(st);
+ const st=document.createElement('style');st.textContent=`
+ /* Layout safeguards: les formulaires avancés doivent s'empiler, pas hériter du flex horizontal des cartes .entry. */
+ #ruAdvancedCoach,#ruAdvancedCoach * ,#view-training,#view-training * ,#messagesMount,#messagesMount *{box-sizing:border-box;min-width:0}
+ #ruAdvancedCoach,#view-training,#messagesMount{width:100%;max-width:100%;min-width:0}
+ #ruAdvancedCoach .entry,#view-training .entry,#messagesMount .entry{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:7px;width:100%;max-width:100%;min-width:0;overflow-wrap:anywhere}
+ #ruAdvancedCoach form.entry,#view-training form.entry{display:flex;flex-direction:column;align-items:stretch}
+ #ruAdvancedCoach input,#ruAdvancedCoach select,#ruAdvancedCoach textarea,#view-training input,#view-training select,#view-training textarea,#messagesMount input,#messagesMount textarea{display:block;width:100%;max-width:100%;min-width:0}
+ #ruAdvancedCoach .ru-input,#view-training .ru-input,#messagesMount .ru-input{width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text);margin:5px 0 10px}
+ #ruAdvancedCoach .ru-inline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;min-width:0}
+ #ruAdvancedCoach .ru-inline>*{width:100%;min-width:0}
+ .ru-chat-layout{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.8fr);gap:8px;min-height:280px;width:100%;max-width:100%;min-width:0}
+ #ruChatList{border:1px solid var(--border);border-radius:12px;padding:5px;overflow:auto;max-height:420px;min-width:0}
+ .ru-chat-item{display:block;width:100%;max-width:100%;min-width:0;text-align:left;padding:9px 5px;border:0;border-radius:8px;background:transparent;color:var(--text);cursor:pointer;overflow-wrap:anywhere}
+ .ru-chat-main{border:1px solid var(--border);border-radius:12px;padding:8px;min-width:0;max-width:100%;overflow:hidden}
+ .ru-chat-messages{max-height:320px;min-height:170px;overflow:auto;min-width:0}
+ .ru-bubble{padding:9px;margin:7px 0;border-radius:12px;background:var(--surface-2);overflow-wrap:anywhere;min-width:0}
+ .ru-bubble.mine{margin-left:15%;background:rgba(60,190,130,.15)}
+ #athleteBottomNav{overflow-x:auto;max-width:100vw}
+ #athleteBottomNav .nav-item{min-width:62px;font-size:.68rem;flex:1 0 auto}
+ @media(max-width:480px){
+   #ruAdvancedCoach .ru-inline{grid-template-columns:repeat(2,minmax(0,1fr))}
+   .ru-chat-layout{grid-template-columns:minmax(78px,.75fr) minmax(0,1.8fr);gap:6px}
+   #ruAdvancedCoach .section,#view-training .section,#messagesMount .section{padding:14px}
+ }
+ @media(max-width:340px){
+   #ruAdvancedCoach .ru-inline{grid-template-columns:minmax(0,1fr)}
+   .ru-chat-layout{grid-template-columns:minmax(0,1fr)}
+   #ruChatList{max-height:120px}
+ }
+ `;document.head.appendChild(st);
  const a=$('athleteInterface'),c=$('coachInterface'); if(!a||!c)return;
  if(!$('view-training')){let d=document.createElement('div');d.id='view-training';d.className='tab-view';d.innerHTML='<div class="hero"><div class="kicker">ROUNDUP TRAINING</div><h1>Ton programme.</h1><p class="entry-sub">Valide tes exercices et suis tes objectifs.</p></div><div id="athletePrograms"></div><div id="athleteGoals"></div><div id="athleteFeedback"></div>';a.appendChild(d);}
  if(!$('view-messages')){let d=document.createElement('div');d.id='view-messages';d.className='tab-view';d.innerHTML='<div class="hero"><div class="kicker">ROUNDUP MESSAGES</div><h1>Discutons.</h1><p class="entry-sub">Messages privés et groupes sportifs.</p></div><div id="messagesMount"></div>';a.appendChild(d);}
