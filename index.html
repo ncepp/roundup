@@ -123,9 +123,16 @@
     .entry-title span { color: var(--primary); }
     .entry-sub { font-size: 0.76rem; color: var(--text-dim); margin-top: 2px; }
     .entry-note {
-      margin-top: 8px; padding: 8px 10px; background: var(--surface); border-left: 3px solid var(--primary);
-      border-radius: 6px; font-size: 0.82rem; color: #e2e8f0;
+      display: block; width: 100%; max-width: 100%; min-width: 0;
+      margin-top: 8px; padding: 8px 10px; background: var(--surface); border: 0; border-left: 3px solid var(--primary);
+      border-radius: 6px; font-size: 0.82rem; color: #e2e8f0; text-align: left;
+      white-space: normal; overflow-wrap: anywhere; cursor: pointer;
     }
+    .entry-note.note-collapsed {
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+      overflow: hidden;
+    }
+    .entry-note-hint { display: block; margin-top: 4px; color: var(--primary); font-size: 0.7rem; font-weight: 800; }
     .btn-delete {
       background: rgba(255, 77, 77, 0.14); border: 1px solid rgba(255, 77, 77, 0.4);
       color: var(--danger); padding: 7px 10px; border-radius: 8px; font-size: 0.76rem; font-weight: 800; cursor: pointer; flex-shrink: 0;
@@ -631,6 +638,14 @@
       renderAll();
     };
 
+    window.toggleSessionNote = function(button) {
+      const isExpanded = button.getAttribute('aria-expanded') === 'true';
+      button.setAttribute('aria-expanded', String(!isExpanded));
+      button.classList.toggle('note-collapsed', isExpanded);
+      const hint = button.querySelector('.entry-note-hint');
+      if (hint) hint.textContent = isExpanded ? 'Appuyer pour lire toute la note' : 'Appuyer pour réduire';
+    };
+
     function renderAll() {
       const user = RoundUpAuth.getCurrentUser();
       if (!user) return;
@@ -695,7 +710,7 @@
           <div style="flex:1;min-width:0;">
             <div class="entry-title">${esc(s.sport)} · <span>${esc(s.type)}</span></div>
             <div class="entry-sub">${esc(s.date)} · ${Number(s.duration) || 0} min · Intensité ${Number(s.intensity) || 0}/10</div>
-            ${s.notes ? `<div class="entry-note">📝 ${esc(s.notes)}</div>` : '<div class="entry-sub" style="margin-top:6px;opacity:0.65;">Aucune note écrite</div>'}
+            ${s.notes ? `<button type="button" class="entry-note note-collapsed" aria-expanded="false" onclick="toggleSessionNote(this)">📝 ${esc(s.notes)}<span class="entry-note-hint">Appuyer pour lire toute la note</span></button>` : '<div class="entry-sub" style="margin-top:6px;opacity:0.65;">Aucune note écrite</div>'}
           </div>
           <button type="button" class="btn-delete" onclick="deleteSessionById('${s.id}')">Supprimer</button>
         </div>
