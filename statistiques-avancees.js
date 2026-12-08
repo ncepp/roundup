@@ -2,6 +2,7 @@
 const RoundUpAdvancedStats = {
   getMondayISO(dateInput) {
     const d = typeof dateInput === 'string' ? new Date(dateInput + 'T12:00:00') : new Date(dateInput);
+    if (Number.isNaN(d.getTime())) return this.toISO(new Date());
     const day = d.getDay();
     d.setDate(d.getDate() - day + (day === 0 ? 6 : day - 1));
     return this.toISO(d);
