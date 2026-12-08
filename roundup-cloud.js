@@ -7,6 +7,7 @@
   let channel = null;
   let authRevision = 0;
   let connectedUserId = null;
+  let authInitialized = false;
   let refreshTimer = null;
   let refreshInterval = null;
   const $ = (id) => document.getElementById(id);
@@ -197,7 +198,7 @@
   }
 
   async function inviteCoachStudent() {
-    if (!currentUser) return say('Connecte-toi d’abord à ROUNDUP Cloud.', true);
+    if (!await ensureCloudUser()) return;
     const username = ($('coachStudentUsername')?.value || '').trim().toLowerCase();
     if (!/^[a-z0-9_]{3,20}$/.test(username)) return say('Entre un pseudo ROUNDUP valide.', true);
     const {data:profile,error:findError} = await client.from('profiles').select('id,username').eq('username',username).maybeSingle();
@@ -211,6 +212,7 @@
   }
 
   async function answerCoachRequest(id, status) {
+    if (!await ensureCloudUser()) return;
     const {error} = await client.from('coach_links').update({status}).eq('id',id).eq('athlete_id',currentUser.id);
     if (error) return say('Impossible de répondre : ' + error.message,true);
     say(status === 'accepted' ? 'Coach accepté : ton suivi est maintenant partagé.' : 'Demande refusée.');
@@ -218,6 +220,7 @@
   }
 
   async function removeCoachStudent(id) {
+    if (!await ensureCloudUser()) return;
     const {error} = await client.from('coach_links').delete().eq('id',id).eq('coach_id',currentUser.id);
     if (error) return say('Impossible de retirer cet élève : ' + error.message,true);
     say('Élève retiré de ton suivi.');
@@ -348,7 +351,8 @@
   async function connect(session) {
     const nextUser = session?.user || null;
     const nextUserId = nextUser?.id || null;
-    if (nextUserId === connectedUserId && nextUserId === (currentUser?.id || null)) return;
+    if (authInitialized && nextUserId === connectedUserId && nextUserId === (currentUser?.id || null)) return;
+    authInitialized = true;
     const revision = ++authRevision;
     currentUser = nextUser;
     toggleAuth(!!currentUser);
@@ -418,8 +422,7 @@
       return null;
     }
     if (!data.session?.user) {
-      currentUser = null;
-      toggleAuth(false);
+      await connect(null);
       say('Ta session ROUNDUP Cloud a expiré. Reconnecte-toi dans Profil.', true);
       return null;
     }
@@ -469,24 +472,28 @@
     await loadFriends();
   }
   async function acceptRequest(id) {
+    if (!await ensureCloudUser()) return;
     const {error} = await client.from('friendships').update({status:'accepted'}).eq('id',id).eq('addressee_id',currentUser.id).eq('status','pending');
     if (error) return say('Impossible d’accepter : ' + error.message,true);
     say('Demande acceptée : vous êtes maintenant amis !');
     await loadFriends();
   }
   async function declineRequest(id) {
+    if (!await ensureCloudUser()) return;
     const {error} = await client.from('friendships').update({status:'declined'}).eq('id',id).eq('addressee_id',currentUser.id).eq('status','pending');
     if (error) return say('Impossible de refuser : ' + error.message,true);
     say('Demande refusée.');
     await loadFriends();
   }
   async function cancelRequest(id) {
+    if (!await ensureCloudUser()) return;
     const {error} = await client.from('friendships').delete().eq('id',id).eq('requester_id',currentUser.id).eq('status','pending');
     if (error) return say('Impossible d’annuler la demande : ' + error.message,true);
     say('Demande annulée.');
     await loadFriends();
   }
   async function removeFriend(id) {
+    if (!await ensureCloudUser()) return;
     if (!id || !confirm('Retirer cette personne de tes amis ?')) return;
     const {error} = await client.from('friendships').delete().eq('id',id);
     if (error) return say('Impossible de retirer cet ami : ' + error.message,true);
@@ -494,13 +501,17 @@
     await loadFriends();
   }
   async function sharingChanged() {
+    if (!await ensureCloudUser()) return;
     const {error} = await client.from('profiles').update({share_stats:!!$('cloudShareStats').checked}).eq('id',currentUser.id);
     if (error) say(error.message,true);
     else { say('Préférence de partage mise à jour.'); await loadFriends(); }
   }
   async function signOut() {
-    await client.auth.signOut();
+    const {error} = await client.auth.signOut();
+    if (error) return say('Déconnexion impossible : ' + error.message, true);
     currentUser = null;
+    connectedUserId = null;
+    authRevision++;
     if (channel) client.removeChannel(channel);
     if (refreshInterval) clearInterval(refreshInterval);
     refreshInterval = null;
