@@ -289,7 +289,6 @@
               <div class="kicker">JOURNAL & NOTES</div>
               <h2 style="margin-bottom:0;">Toutes mes séances (<span id="historyCount">0</span>)</h2>
             </div>
-            <button type="button" class="btn-mini" id="exportForCoachBtn">📤 Exporter mon bilan (.json)</button>
           </div>
           <div id="allSessionsList"></div>
         </div>
@@ -315,6 +314,11 @@
             <div class="field-label">Mes amis connectés</div>
             <div id="cloudFriendsList"><p class="entry-sub">Connecte ton compte cloud pour afficher tes amis.</p></div>
             <p class="entry-sub" style="margin-top:10px;">Les statistiques se mettent à jour automatiquement lorsqu’un ami enregistre une séance.</p>
+          </div>
+          <div class="profile-summary-card">
+            <div style="font-size:0.86rem;font-weight:800;color:var(--primary);margin-bottom:8px;">Demandes de suivi d'un coach</div>
+            <div id="coachRequestsList"><p class="entry-sub">Connecte ton compte cloud pour voir les demandes de suivi.</p></div>
+            <p class="entry-sub" style="margin-top:8px;">Un coach ne voit tes séances qu'après ton acceptation.</p>
           </div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 8px;flex-wrap:wrap;">
@@ -393,12 +397,18 @@
       </div>
 
       <div class="section">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <h2 style="margin:0;">Profils suivis (<span id="friendsCount">0</span>)</h2>
-          <button type="button" class="btn-mini" id="importFriendBtn">📥 Importer un élève (.json)</button>
-        </div>
-        <input type="file" id="friendFileInput" accept=".json" style="display:none;" />
-        <div id="friendsList"></div>
+        <h2>Ajouter un élève</h2>
+        <p class="entry-sub" style="margin-bottom:10px;">Envoie une demande avec le pseudo ROUNDUP de ton sportif. Il devra l'accepter pour que tu puisses consulter ses séances.</p>
+        <label class="field-label">Pseudo ROUNDUP de l'élève</label>
+        <input type="text" id="coachStudentUsername" placeholder="Ex : alex_92" autocomplete="off" />
+        <button type="button" class="btn-submit" id="coachInviteBtn">Envoyer une demande de suivi</button>
+        <p id="coachStatus" class="entry-sub" aria-live="polite"></p>
+        <div class="field-label">Demandes envoyées</div>
+        <div id="coachOutgoingList"><p class="entry-sub">Aucune demande en attente.</p></div>
+      </div>
+      <div class="section">
+        <h2>Mes élèves (<span id="friendsCount">0</span>)</h2>
+        <div id="coachStudentsList"><p class="entry-sub">Connecte ton compte ROUNDUP Cloud pour afficher tes élèves.</p></div>
       </div>
     </div>
   </div>
@@ -570,63 +580,12 @@
       alert('Profil mis à jour ✓');
     });
 
-    document.getElementById('exportForCoachBtn').addEventListener('click', () => {
-      const user = RoundUpAuth.getCurrentUser();
-      const payload = {
-        athleteName: user ? user.name : 'Sportif',
-        points: user ? (user.points || 0) : 0,
-        sessions: getSessions()
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `roundup-eleve-${(payload.athleteName || 'sportif').toLowerCase().replace(/\s+/g, '-')}.json`;
-      a.click();
-    });
 
-    document.getElementById('importFriendBtn').addEventListener('click', () => {
-      document.getElementById('friendFileInput').click();
-    });
-
-    document.getElementById('friendFileInput').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const data = JSON.parse(ev.target.result);
-          RoundUpCoach.importFriend(
-            data.athleteName || file.name.replace('.json', ''),
-            data.points || 0,
-            data.sessions || []
-          );
-          renderCoachView();
-        } catch {
-          alert('Fichier élève invalide.');
-        }
-        e.target.value = '';
-      };
-      reader.readAsText(file);
-    });
-
-    window.removeFriendById = function(id) {
-      RoundUpCoach.removeFriend(id);
-      renderCoachView();
-    };
 
     function renderCoachView() {
-      const friends = RoundUpCoach.getFriends();
-      document.getElementById('friendsCount').textContent = friends.length;
-      document.getElementById('friendsList').innerHTML = friends.map(f => `
-        <div class="entry" style="flex-direction:column;">
-          <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
-            <div class="entry-title">👤 ${esc(f.name)} <span>· ${f.points} pts</span></div>
-            <button type="button" class="btn-delete" onclick="removeFriendById('${f.id}')">Retirer</button>
-          </div>
-          <div class="entry-sub">${f.sessionsCount} séance(s) · ${f.totalMinutes} min · Intensité moy. ${f.avgIntensity}/10</div>
-          ${f.lastSession ? `<div class="entry-note">Dernière séance : ${esc(f.lastSession.sport)} (${f.lastSession.duration} min) le ${f.lastSession.date}</div>` : ''}
-        </div>
-      `).join('') || '<p style="font-size:0.84rem;color:var(--text-dim);">Aucun élève importé pour le moment.</p>';
+      if (window.RoundUpCloud?.loadCoachData) window.RoundUpCloud.loadCoachData();
+      else document.getElementById('coachStudentsList').innerHTML =
+        '<p class="entry-sub">Connecte ton compte ROUNDUP Cloud pour gérer tes élèves automatiquement.</p>';
     }
 
     function esc(str) {
