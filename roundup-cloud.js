@@ -10,8 +10,10 @@
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   function say(message, error = false) {
-    const el = $('cloudStatus');
-    if (el) { el.textContent = message; el.style.color = error ? 'var(--danger)' : 'var(--primary)'; }
+    ['cloudStatus','coachStatus'].forEach(id => {
+      const el = $(id);
+      if (el) { el.textContent = message; el.style.color = error ? 'var(--danger)' : 'var(--primary)'; }
+    });
   }
   function toggleAuth(connected) {
     if ($('cloudAuthForm')) $('cloudAuthForm').style.display = connected ? 'none' : 'block';
@@ -299,7 +301,13 @@
     say('Compte cloud déconnecté.');
   }
 
-  window.RoundUpCloud = {client,syncSessions,deleteSession,loadFriends,loadCoachData};
+  async function onLocalReady() {
+    const {data,error} = await client.auth.getSession();
+    if (error) return say('Impossible de vérifier le compte cloud : ' + error.message, true);
+    if (data.session) await connect(data.session);
+  }
+
+  window.RoundUpCloud = {client,syncSessions,deleteSession,loadFriends,loadCoachData,onLocalReady};
   $('cloudSignUpBtn')?.addEventListener('click',signUp);
   $('cloudSignInBtn')?.addEventListener('click',signIn);
   $('cloudAddFriendBtn')?.addEventListener('click',addFriend);
