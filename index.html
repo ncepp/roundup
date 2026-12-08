@@ -155,6 +155,13 @@
     }
     .nav-item.active { color: var(--primary); }
   </style>
+<style id="weekly-goal-check-styles">
+.weekly-goal-check{display:flex;align-items:center;gap:10px;margin-top:12px;padding:11px 13px;border:1px solid var(--border);border-radius:12px;color:var(--text-dim);font-size:.88rem;font-weight:650;transition:background .2s,border-color .2s}
+.weekly-goal-checkbox{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;flex:0 0 25px;border:1.5px solid var(--text-dim);border-radius:7px;font-size:17px;font-weight:900}
+.weekly-goal-check.is-complete{color:var(--primary);border-color:var(--primary);background:rgba(44,190,130,.10)}
+.weekly-goal-check.is-complete .weekly-goal-checkbox{color:#fff;background:var(--primary);border-color:var(--primary)}
+#weeklyChallengeSection.weekly-goal-complete{border-color:var(--primary)}
+</style>
 </head>
 <body>
 
@@ -222,7 +229,7 @@
           </div>
         </div>
 
-        <div class="section">
+        <div class="section" id="weeklyChallengeSection">
           <div class="kicker">DÉFIS HEBDOMADAIRES</div>
           <h2>Objectif & Points de difficulté</h2>
           <div class="tier-grid" id="tierGrid"></div>
@@ -232,6 +239,7 @@
           </div>
           <div class="bar-bg"><div class="bar-fill" id="goalBar"></div></div>
           <div style="font-size:0.78rem;color:var(--text-dim);" id="goalText">0 / 240 min cette semaine</div>
+          <div id="weeklyGoalCheck" class="weekly-goal-check" role="status" aria-live="polite"><span class="weekly-goal-checkbox" aria-hidden="true">□</span><span>Objectif en cours</span></div>
           <div class="badges-grid" id="badgesGrid"></div>
         </div>
 
@@ -678,6 +686,17 @@
         : `Récompense : +${challengeState.tier.points} pts`;
       document.getElementById('goalBar').style.width = challengeState.percent + '%';
       document.getElementById('goalText').textContent = `${challengeState.weekMins} / ${challengeState.tier.minutes} min cette semaine`;
+
+      // Coche automatiquement le défi lorsque le temps hebdomadaire est atteint.
+      const weeklyCheck = document.getElementById('weeklyGoalCheck');
+      const weeklySection = document.getElementById('weeklyChallengeSection');
+      if (weeklyCheck) {
+        weeklyCheck.classList.toggle('is-complete', challengeState.completed);
+        weeklyCheck.innerHTML = challengeState.completed
+          ? '<span class="weekly-goal-checkbox" aria-hidden="true">✓</span><span>Objectif atteint cette semaine !</span>'
+          : '<span class="weekly-goal-checkbox" aria-hidden="true">□</span><span>Objectif en cours</span>';
+      }
+      if (weeklySection) weeklySection.classList.toggle('weekly-goal-complete', challengeState.completed);
 
       document.getElementById('badgesGrid').innerHTML = RoundUpChallenges.getBadges(sessions).map(b => `
         <div class="badge-card ${b.unlocked ? 'unlocked' : ''}">
