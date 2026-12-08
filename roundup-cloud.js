@@ -35,6 +35,21 @@
     const { error } = await client.from('sessions').upsert(rows, { onConflict: 'user_id,local_id' });
     if (error) throw error;
   }
+  async function hydrateSessions() {
+    if (!currentUser || !window.RoundUpAuth?.getCurrentUser) return;
+    const { data, error } = await client.from('sessions')
+      .select('local_id,sport,session_type,session_date,duration,intensity,notes')
+      .eq('user_id', currentUser.id);
+    if (error) throw error;
+    const merged = new Map(localSessions().map(s => [String(s.id), s]));
+    (data || []).forEach(s => merged.set(String(s.local_id), {
+      id: String(s.local_id), sport: s.sport, type: s.session_type,
+      date: s.session_date, duration: s.duration, intensity: s.intensity, notes: s.notes || ''
+    }));
+    const all = [...merged.values()].sort((a,b) => new Date(b.date) - new Date(a.date));
+    localStorage.setItem(window.RoundUpAuth.getUserSessionsKey(), JSON.stringify(all));
+    return all;
+  }
   async function deleteSession(localId) {
     if (!currentUser) return;
     const { error } = await client.from('sessions').delete()
@@ -128,8 +143,13 @@
       if ($('cloudShareStats')) $('cloudShareStats').checked = profile?.share_stats !== false;
       say('Compte cloud connecté · synchronisation activée.');
     }
-    try { if (window.RoundUpAuth?.getCurrentUser) await syncSessions(localSessions()); }
-    catch (e) { say('Compte connecté, synchronisation impossible : ' + e.message, true); }
+    try {
+      if (window.RoundUpAuth?.getCurrentUser) {
+        await syncSessions(localSessions());
+        await hydrateSessions();
+        window.renderAll?.();
+      }
+    } catch (e) { say('Compte connecté, synchronisation impossible : ' + e.message, true); }
     subscribe();
     await loadFriends();
   }
