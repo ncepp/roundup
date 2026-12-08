@@ -470,7 +470,7 @@
     }
     if (!data.session?.user) {
       await connect(null);
-      say('Ta session ROUNDUP Cloud a expiré. Reconnecte-toi dans Profil.', true);
+      say('Tu n’es pas connecté à ROUNDUP Cloud. Si tu viens de créer ton compte, confirme d’abord ton adresse e-mail, puis connecte-toi avec ton e-mail et ton mot de passe.', true);
       return null;
     }
     if (currentUser?.id !== data.session.user.id) await connect(data.session);
