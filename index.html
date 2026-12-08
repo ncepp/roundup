@@ -703,29 +703,6 @@
       `).join('') || '<p style="font-size:0.84rem;color:var(--text-dim);">Aucune séance enregistrée.</p>';
     }
 
-    document.getElementById('quickAddFriendBtn').addEventListener('click', () => {
-      const name = document.getElementById('quickFriendName').value.trim();
-      const points = parseInt(document.getElementById('quickFriendPoints').value, 10) || 0;
-      const minutes = parseInt(document.getElementById('quickFriendMinutes').value, 10) || 0;
-      const sessionsCount = parseInt(document.getElementById('quickFriendSessions').value, 10) || 0;
-      if (!name) {
-        alert("Indique le nom de ton ami.");
-        return;
-      }
-      const fakeSessions = Array.from({ length: sessionsCount }, (_, i) => ({
-        sport: 'Boxe',
-        duration: sessionsCount > 0 ? Math.round(minutes / sessionsCount) : minutes,
-        intensity: 7,
-        date: new Date(Date.now() - i * 86400000).toISOString().slice(0, 10)
-      }));
-      RoundUpCoach.importFriend(name, points, fakeSessions.length ? fakeSessions : (minutes > 0 ? [{ sport: 'Boxe', duration: minutes, intensity: 7, date: new Date().toISOString().slice(0, 10) }] : []));
-      document.getElementById('quickFriendName').value = '';
-      document.getElementById('quickFriendPoints').value = '';
-      document.getElementById('quickFriendMinutes').value = '';
-      document.getElementById('quickFriendSessions').value = '';
-      renderAll();
-    });
-
     document.getElementById('friendsImportBtn').addEventListener('click', () => {
       document.getElementById('friendsFileInput').click();
     });
