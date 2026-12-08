@@ -165,15 +165,18 @@
         const p = byId[link.athlete_id] || {}, list = grouped[link.athlete_id] || [];
         const minutes = list.reduce((sum,s) => sum + (Number(s.duration) || 0), 0);
         const avg = list.length ? (list.reduce((sum,s) => sum + (Number(s.intensity) || 0),0) / list.length).toFixed(1) : '0.0';
-        const last = list[0];
+        const recent = list.slice(0,5).map(s =>
+          '<div class="entry-note">' + esc(s.session_date) + ' · ' + esc(s.sport) + ' · ' +
+          esc(s.session_type) + ' · ' + (Number(s.duration) || 0) + ' min · Intensité ' +
+          (Number(s.intensity) || 0) + '/10' +
+          (s.notes ? '<div class="entry-sub" style="margin-top:4px;">' + esc(s.notes) + '</div>' : '') + '</div>'
+        ).join('');
         return '<div class="entry" style="flex-direction:column;"><div style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
           '<div class="entry-title">👤 ' + esc(p.display_name || p.username || 'Élève') + '</div>' +
           '<button class="btn-delete" data-coach-remove="' + link.id + '">Retirer</button></div>' +
           '<div class="entry-sub">@' + esc(p.username || '') + '</div><div class="entry-sub">' + list.length +
           ' séance(s) · ' + minutes + ' min · Intensité moy. ' + avg + '/10</div>' +
-          (last ? '<div class="entry-note">Dernière séance : ' + esc(last.sport) + ' · ' + esc(last.session_type) +
-            ' (' + last.duration + ' min) le ' + esc(last.session_date) + '</div>' :
-            '<div class="entry-sub">Aucune séance enregistrée pour le moment.</div>') + '</div>';
+          (recent || '<div class="entry-sub">Aucune séance enregistrée pour le moment.</div>') + '</div>';
       }).join('') || '<p class="entry-sub">Aucun élève suivi. Envoie une demande avec son pseudo ROUNDUP.</p>';
     }
   }
