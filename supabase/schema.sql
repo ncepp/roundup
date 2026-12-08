@@ -1,0 +1,142 @@
+-- ROUNDUP: comptes cloud, amis et statistiques synchronisees
+-- Supabase > SQL Editor > New query > coller ce fichier > Run.
+
+create extension if not exists pgcrypto;
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  username text not null unique,
+  display_name text not null default 'Sportif',
+  share_stats boolean not null default true,
+  points integer not null default 0,
+  created_at timestamptz not null default now(),
+  constraint profiles_username_format check (username ~ '^[a-z0-9_]{3,20}$')
+);
+
+create table if not exists public.friendships (
+  id uuid primary key default gen_random_uuid(),
+  requester_id uuid not null references public.profiles(id) on delete cascade,
+  addressee_id uuid not null references public.profiles(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending','accepted','declined')),
+  created_at timestamptz not null default now(),
+  constraint friendships_not_self check (requester_id <> addressee_id)
+);
+
+create unique index if not exists friendships_unique_pair
+on public.friendships (least(requester_id, addressee_id), greatest(requester_id, addressee_id));
+
+create table if not exists public.sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  local_id text not null,
+  sport text not null default 'Autre',
+  session_type text not null default 'Entrainement',
+  session_date date not null default current_date,
+  duration integer not null default 0 check (duration >= 0),
+  intensity integer not null default 0 check (intensity between 0 and 10),
+  notes text not null default '',
+  created_at timestamptz not null default now(),
+  unique(user_id, local_id)
+);
+
+alter table public.profiles enable row level security;
+alter table public.friendships enable row level security;
+alter table public.sessions enable row level security;
+
+-- Les profils ne contiennent que des informations publiques (aucun e-mail ni mot de passe).
+drop policy if exists "Signed-in users can find profiles" on public.profiles;
+create policy "Signed-in users can find profiles"
+on public.profiles for select to authenticated using (true);
+
+drop policy if exists "Users update safe profile fields" on public.profiles;
+create policy "Users update safe profile fields"
+on public.profiles for update to authenticated
+using (id = auth.uid()) with check (id = auth.uid());
+
+-- Interdire la modification du pseudo et des points depuis le navigateur.
+revoke update on public.profiles from authenticated;
+grant update (display_name, share_stats) on public.profiles to authenticated;
+
+drop policy if exists "Participants read friendship rows" on public.friendships;
+create policy "Participants read friendship rows"
+on public.friendships for select to authenticated
+using (requester_id = auth.uid() or addressee_id = auth.uid());
+
+drop policy if exists "Users send own pending requests" on public.friendships;
+create policy "Users send own pending requests"
+on public.friendships for insert to authenticated
+with check (requester_id = auth.uid() and status = 'pending' and requester_id <> addressee_id);
+
+drop policy if exists "Recipient can answer request" on public.friendships;
+create policy "Recipient can answer request"
+on public.friendships for update to authenticated
+using (addressee_id = auth.uid() and status = 'pending')
+with check (addressee_id = auth.uid() and status in ('accepted','declined'));
+
+drop policy if exists "Participants delete friendship" on public.friendships;
+create policy "Participants delete friendship"
+on public.friendships for delete to authenticated
+using (requester_id = auth.uid() or addressee_id = auth.uid());
+
+drop policy if exists "Read own and shared friends sessions" on public.sessions;
+create policy "Read own and shared friends sessions"
+on public.sessions for select to authenticated
+using (
+  user_id = auth.uid()
+  or (
+    exists (select 1 from public.profiles p where p.id = sessions.user_id and p.share_stats = true)
+    and exists (
+      select 1 from public.friendships f
+      where f.status = 'accepted'
+        and ((f.requester_id = auth.uid() and f.addressee_id = sessions.user_id)
+          or (f.addressee_id = auth.uid() and f.requester_id = sessions.user_id))
+    )
+  )
+);
+
+drop policy if exists "Insert own sessions" on public.sessions;
+create policy "Insert own sessions" on public.sessions for insert to authenticated
+with check (user_id = auth.uid());
+
+drop policy if exists "Update own sessions" on public.sessions;
+create policy "Update own sessions" on public.sessions for update to authenticated
+using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "Delete own sessions" on public.sessions;
+create policy "Delete own sessions" on public.sessions for delete to authenticated
+using (user_id = auth.uid());
+
+create or replace function public.handle_new_roundup_user()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+declare
+  chosen_username text;
+  chosen_name text;
+begin
+  chosen_username := lower(coalesce(new.raw_user_meta_data ->> 'username', ''));
+  chosen_name := coalesce(new.raw_user_meta_data ->> 'display_name', 'Sportif');
+  if chosen_username !~ '^[a-z0-9_]{3,20}$' then
+    chosen_username := 'sportif_' || substr(replace(new.id::text, '-', ''), 1, 10);
+  end if;
+  insert into public.profiles (id, username, display_name)
+  values (new.id, chosen_username, chosen_name)
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_roundup_user_created on auth.users;
+create trigger on_roundup_user_created after insert on auth.users
+for each row execute procedure public.handle_new_roundup_user();
+
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='sessions') then
+    alter publication supabase_realtime add table public.sessions;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='friendships') then
+    alter publication supabase_realtime add table public.friendships;
+  end if;
+end $$;
