@@ -329,6 +329,7 @@
             <div style="font-size:0.86rem;font-weight:800;color:var(--primary);margin-bottom:8px;">Ajouter un ami ROUNDUP</div>
             <input type="text" id="cloudFriendUsername" placeholder="Pseudo de ton ami (ex : alex_92)" autocomplete="off" />
             <button type="button" class="btn-submit" id="cloudAddFriendBtn">Envoyer une demande d’ami</button>
+            <p id="friendStatus" class="entry-sub" aria-live="polite" style="margin-top:8px;"></p>
             <div class="field-label">Demandes reçues</div>
             <div id="cloudRequestsList"><p class="entry-sub">Connecte ton compte cloud pour voir tes demandes.</p></div>
             <div class="field-label">Mes amis connectés</div>
@@ -453,7 +454,7 @@
   <script src="defis-sportifs.js"></script>
   <script src="espace-coach.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="roundup-cloud.js"></script>
+  <script src="roundup-cloud.js?v=20261208-friends-fix2"></script>
   <script>
     let authMode = 'register';
     document.getElementById('sessionDate').valueAsDate = new Date();
