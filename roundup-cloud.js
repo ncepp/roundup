@@ -5,7 +5,8 @@
   const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
   let currentUser = null;
   let channel = null;
-  let authInitPromise = null;
+  let authRevision = 0;
+  let connectedUserId = null;
   let refreshTimer = null;
   let refreshInterval = null;
   const $ = (id) => document.getElementById(id);
@@ -345,9 +346,14 @@
     }, 12000);
   }
   async function connect(session) {
-    currentUser = session?.user || null;
+    const nextUser = session?.user || null;
+    const nextUserId = nextUser?.id || null;
+    if (nextUserId === connectedUserId && nextUserId === (currentUser?.id || null)) return;
+    const revision = ++authRevision;
+    currentUser = nextUser;
     toggleAuth(!!currentUser);
     if (!currentUser) {
+      connectedUserId = null;
       if (channel) client.removeChannel(channel);
       if (refreshInterval) clearInterval(refreshInterval);
       refreshInterval = null;
@@ -358,12 +364,14 @@
     }
     const { data: profile, error } = await client.from('profiles')
       .select('username,share_stats').eq('id', currentUser.id).maybeSingle();
+    if (revision !== authRevision) return;
     if (error) say('Connecté, mais profil introuvable : ' + error.message, true);
     else {
       if ($('cloudConnectedAs')) $('cloudConnectedAs').textContent = '@' + (profile?.username || 'ROUNDUP');
       if ($('cloudShareStats')) $('cloudShareStats').checked = profile?.share_stats !== false;
       say('Compte cloud connecté · synchronisation activée.');
     }
+    if (revision !== authRevision) return;
     try {
       if (window.RoundUpAuth?.getCurrentUser) {
         await syncSessions(localSessions());
@@ -371,9 +379,13 @@
         window.renderAll?.();
       }
     } catch (e) { say('Compte connecté, synchronisation impossible : ' + e.message, true); }
+    if (revision !== authRevision) return;
+    connectedUserId = nextUserId;
     subscribe();
     await loadFriends();
+    if (revision !== authRevision) return;
     await loadCoachData();
+    if (revision !== authRevision) return;
     await loadFeed();
   }
   async function signUp() {
@@ -418,8 +430,8 @@
 
   async function addFriend() {
     if (!await ensureCloudUser()) return;
-    const username = ($('cloudFriendUsername')?.value || '').trim().toLowerCase();
-    if (!/^[a-z0-9_]{3,20}$/.test(username)) return say('Entre un pseudo ROUNDUP valide.',true);
+    const username = ($('cloudFriendUsername')?.value || '').trim().replace(/^@/, '').toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) return say('Entre le pseudo ROUNDUP exact (3 à 20 caractères, sans @).',true);
     const {data:profile,error:findError} = await client.from('profiles').select('id,username').eq('username',username).maybeSingle();
     if (findError) return say('Recherche impossible : ' + findError.message,true);
     if (!profile) return say('Aucun compte trouvé avec ce pseudo. Vérifie son orthographe.',true);
@@ -447,8 +459,11 @@
       const removed = await client.from('friendships').delete().eq('id',existing.id);
       if (removed.error) return say('Impossible de relancer la demande : ' + removed.error.message,true);
     }
-    const {error} = await client.from('friendships').insert({requester_id:currentUser.id,addressee_id:profile.id,status:'pending'});
+    const {data:created,error} = await client.from('friendships')
+      .insert({requester_id:currentUser.id,addressee_id:profile.id,status:'pending'})
+      .select('id').single();
     if (error) return say(error.code === '23505' ? 'Une demande existe déjà entre ces deux comptes.' : 'Envoi impossible : ' + error.message,true);
+    if (!created?.id) return say('La demande n’a pas été confirmée par le serveur. Réessaie.',true);
     $('cloudFriendUsername').value = '';
     say('Demande envoyée à @' + username + ' !');
     await loadFriends();
@@ -497,7 +512,7 @@
   async function onLocalReady() {
     const {data,error} = await client.auth.getSession();
     if (error) return say('Impossible de vérifier le compte cloud : ' + error.message, true);
-    if (data.session) await connect(data.session);
+    await connect(data.session);
   }
 
   window.RoundUpCloud = {client,syncSessions,deleteSession,publishSession,loadFriends,loadCoachData,loadFeed,onLocalReady};
@@ -522,21 +537,13 @@
     $(id)?.addEventListener('click',e=>{const b=e.target.closest('[data-feed-like]');if(b)togglePostLike(b.dataset.feedLike);});
     $(id)?.addEventListener('submit',e=>{const form=e.target.closest('[data-feed-comment-form]');if(!form)return;e.preventDefault();const input=form.querySelector('input[name=comment]');const value=input?.value||'';addFeedComment(form.dataset.feedCommentForm,value);});
   });
-  // Ne pas appeler les API Supabase directement dans onAuthStateChange :
-  // le callback est différé pour éviter de bloquer le verrou interne d'auth.
-  client.auth.onAuthStateChange((_event, session) => {
+  // INITIAL_SESSION est la source unique de restauration : évite la course
+  // entre getSession() et le premier événement d'authentification.
+  // Les appels réseau sont différés hors du callback Supabase.
+  client.auth.onAuthStateChange((event, session) => {
+    if (!['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT', 'PASSWORD_RECOVERY'].includes(event)) return;
     setTimeout(() => {
-      if (session?.user?.id !== currentUser?.id || (!session && currentUser)) {
-        connect(session);
-      }
+      connect(session).catch(error => say('Erreur de connexion ROUNDUP Cloud : ' + error.message, true));
     }, 0);
   });
-
-  authInitPromise = client.auth.getSession().then(({ data, error }) => {
-    if (error) {
-      say('Impossible de restaurer la session ROUNDUP Cloud : ' + error.message, true);
-      return;
-    }
-    return connect(data.session);
-  }).catch(error => say('Erreur au démarrage du compte cloud : ' + error.message, true));
 })();
