@@ -472,6 +472,7 @@
       } else {
         authScreen.classList.add('hidden');
         renderAll();
+        if (window.RoundUpCloud) RoundUpCloud.onLocalReady();
       }
     }
 
