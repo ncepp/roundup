@@ -392,25 +392,72 @@
     if (revision !== authRevision) return;
     await loadFeed();
   }
+  function emailRedirectUrl() {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    return url.toString();
+  }
   async function signUp() {
-    const email = $('cloudEmail')?.value.trim();
-    const password = $('cloudPassword')?.value || '';
-    const username = ($('cloudUsername')?.value || '').trim().toLowerCase();
-    const displayName = window.RoundUpAuth?.getCurrentUser()?.name || username;
-    if (!/^[a-z0-9_]{3,20}$/.test(username)) return say('Pseudo : 3 à 20 caractères, lettres sans accent, chiffres ou _.', true);
-    if (!email || password.length < 8) return say('Entre un e-mail valide et un mot de passe de 8 caractères minimum.', true);
-    say('Création du compte…');
-    const {data,error} = await client.auth.signUp({email,password,options:{data:{username,display_name:displayName}}});
-    if (error) return say(error.message,true);
-    if (data.session) await connect(data.session);
-    else say('Compte créé ! Confirme ton adresse e-mail, puis connecte-toi ici.');
+    const button = $('cloudSignUpBtn');
+    if (button?.disabled) return;
+    if (button) button.disabled = true;
+    try {
+      const email = ($('cloudEmail')?.value || '').trim().toLowerCase();
+      const password = $('cloudPassword')?.value || '';
+      const username = ($('cloudUsername')?.value || '').trim().toLowerCase();
+      const displayName = window.RoundUpAuth?.getCurrentUser()?.name || username;
+      if (!/^[a-z0-9_]{3,20}$/.test(username)) return say('Pseudo : 3 à 20 caractères, lettres sans accent, chiffres ou _.', true);
+      if (!email || password.length < 8) return say('Entre un e-mail valide et un mot de passe de 8 caractères minimum.', true);
+      say('Création du compte…');
+      const {data,error} = await client.auth.signUp({
+        email,password,
+        options:{data:{username,display_name:displayName},emailRedirectTo:emailRedirectUrl()}
+      });
+      if (error) return say(error.message,true);
+      if (data.session) {
+        await connect(data.session);
+        return;
+      }
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return say('Cette adresse possède déjà un compte ROUNDUP. Utilise « Me connecter » ou « Renvoyer le mail de confirmation » si ton adresse n’est pas encore validée.',true);
+      }
+      say('Compte créé ! Un e-mail de confirmation a été demandé à ' + email + '. Ouvre le lien reçu (pense aux courriers indésirables), puis reviens ici et appuie sur « Me connecter ». Les fonctions Cloud seront disponibles après validation.');
+    } catch (error) {
+      say('Création du compte impossible : ' + error.message,true);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+  async function resendConfirmation() {
+    const email = ($('cloudEmail')?.value || '').trim().toLowerCase();
+    if (!email) return say('Entre ton adresse e-mail pour renvoyer le lien de confirmation.',true);
+    const button = $('cloudResendConfirmationBtn');
+    if (button?.disabled) return;
+    if (button) button.disabled = true;
+    try {
+      const {error} = await client.auth.resend({type:'signup',email,options:{emailRedirectTo:emailRedirectUrl()}});
+      if (error) return say('Renvoi impossible : ' + error.message,true);
+      say('Si cette adresse possède un compte en attente de confirmation, un nouveau lien vient d’être demandé. Vérifie aussi tes courriers indésirables.');
+    } catch (error) {
+      say('Renvoi du mail impossible : ' + error.message,true);
+    } finally {
+      if (button) button.disabled = false;
+    }
   }
   async function signIn() {
-    const email = $('cloudEmail')?.value.trim(), password = $('cloudPassword')?.value || '';
-    if (!email || !password) return say('Entre ton e-mail et ton mot de passe.',true);
+    const email = ($('cloudEmail')?.value || '').trim().toLowerCase();
+    const password = $('cloudPassword')?.value || '';
+    if (!email || !password) return say('Entre un e-mail et un mot de passe.',true);
     say('Connexion…');
     const {data,error} = await client.auth.signInWithPassword({email,password});
-    if (error) return say(error.message,true);
+    if (error) {
+      const message = /email not confirmed|email_not_confirmed/i.test(error.message)
+        ? 'Ton adresse e-mail n’est pas encore confirmée. Ouvre le lien reçu ou demande un nouvel e-mail de confirmation.'
+        : error.message;
+      return say(message,true);
+    }
+    if (!data.session) return say('Aucune session active. Confirme ton adresse e-mail puis réessaie.',true);
     await connect(data.session);
   }
   async function ensureCloudUser() {
@@ -529,6 +576,7 @@
   window.RoundUpCloud = {client,syncSessions,deleteSession,publishSession,loadFriends,loadCoachData,loadFeed,onLocalReady};
   $('cloudSignUpBtn')?.addEventListener('click',signUp);
   $('cloudSignInBtn')?.addEventListener('click',signIn);
+  $('cloudResendConfirmationBtn')?.addEventListener('click',resendConfirmation);
   $('cloudAddFriendBtn')?.addEventListener('click',async()=>{
     const button=$('cloudAddFriendBtn');
     if(button.disabled)return;
@@ -560,6 +608,8 @@
   // Les appels réseau sont différés hors du callback Supabase.
   client.auth.onAuthStateChange((event, session) => {
     if (!['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT', 'PASSWORD_RECOVERY'].includes(event)) return;
+    // Un INITIAL_SESSION retardé ne doit jamais écraser une connexion faite entre-temps.
+    if (event === 'INITIAL_SESSION' && authInitialized) return;
     setTimeout(() => {
       connect(session).catch(error => say('Erreur de connexion ROUNDUP Cloud : ' + error.message, true));
     }, 0);
