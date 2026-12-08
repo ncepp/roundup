@@ -237,7 +237,7 @@
 
         <div class="section">
           <div class="kicker">STATISTIQUES AVANCÉES</div>
-          <h2>6 dernières semaines & Intensité</h2>
+          <h2>Séances jour par jour</h2>
           <div id="advancedChart"></div>
           <div class="field-label" style="margin-top:14px;">Répartition par discipline</div>
           <div id="sportBreakdown"></div>
@@ -646,7 +646,16 @@
       if (hint) hint.textContent = isExpanded ? 'Appuyer pour lire toute la note' : 'Appuyer pour réduire';
     };
 
-    function renderAll() {
+    window.roundUpChartWeekOffset = window.roundUpChartWeekOffset || 0;
+    window.changeChartWeek = function(direction) {
+      const nextOffset = window.roundUpChartWeekOffset - direction;
+      if (nextOffset > 0) return;
+      window.roundUpChartWeekOffset = nextOffset;
+      const chart = document.getElementById('advancedChart');
+      if (chart) chart.innerHTML = RoundUpAdvancedStats.renderDailyChart(getSessions(), window.roundUpChartWeekOffset);
+    };
+
+        function renderAll() {
       const user = RoundUpAuth.getCurrentUser();
       if (!user) return;
 
@@ -691,7 +700,7 @@
       `).join('');
 
       const adv = RoundUpAdvancedStats.compute(sessions);
-      document.getElementById('advancedChart').innerHTML = RoundUpAdvancedStats.renderChartSVG(adv.weeklySeries);
+      document.getElementById('advancedChart').innerHTML = RoundUpAdvancedStats.renderDailyChart(sessions, window.roundUpChartWeekOffset || 0);
       document.getElementById('sportBreakdown').innerHTML = Object.entries(adv.bySport).map(([sp, d]) => `
         <div class="entry">
           <div>
