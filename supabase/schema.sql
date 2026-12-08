@@ -25,6 +25,18 @@ create table if not exists public.friendships (
 create unique index if not exists friendships_unique_pair
 on public.friendships (least(requester_id, addressee_id), greatest(requester_id, addressee_id));
 
+
+-- Relations coach-eleve : le coach envoie une demande et l'eleve doit accepter.
+create table if not exists public.coach_links (
+  id uuid primary key default gen_random_uuid(),
+  coach_id uuid not null references public.profiles(id) on delete cascade,
+  athlete_id uuid not null references public.profiles(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending','accepted','declined')),
+  created_at timestamptz not null default now(),
+  constraint coach_links_not_self check (coach_id <> athlete_id),
+  unique (coach_id, athlete_id)
+);
+
 create table if not exists public.sessions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
@@ -42,6 +54,59 @@ create table if not exists public.sessions (
 alter table public.profiles enable row level security;
 alter table public.friendships enable row level security;
 alter table public.sessions enable row level security;
+
+alter table public.coach_links enable row level security;
+
+drop policy if exists "Participants read coach links" on public.coach_links;
+create policy "Participants read coach links"
+on public.coach_links for select to authenticated
+using (coach_id = auth.uid() or athlete_id = auth.uid());
+
+drop policy if exists "Coaches send own pending requests" on public.coach_links;
+create policy "Coaches send own pending requests"
+on public.coach_links for insert to authenticated
+with check (coach_id = auth.uid() and status = 'pending' and coach_id <> athlete_id);
+
+revoke update on public.coach_links from authenticated;
+grant update (status) on public.coach_links to authenticated;
+
+drop policy if exists "Athletes answer coach requests" on public.coach_links;
+create policy "Athletes answer coach requests"
+on public.coach_links for update to authenticated
+using (athlete_id = auth.uid() and status = 'pending')
+with check (athlete_id = auth.uid() and status in ('accepted','declined'));
+
+drop policy if exists "Participants delete coach links" on public.coach_links;
+create policy "Participants delete coach links"
+on public.coach_links for delete to authenticated
+using (coach_id = auth.uid() or athlete_id = auth.uid());
+
+create index if not exists coach_links_athlete_status_idx on public.coach_links (athlete_id, status);
+create index if not exists coach_links_coach_status_idx on public.coach_links (coach_id, status);
+
+-- Un eleve accepte autorise son coach a consulter ses seances.
+drop policy if exists "Read own and shared friends sessions" on public.sessions;
+create policy "Read own, shared friends and coach sessions"
+on public.sessions for select to authenticated
+using (
+  user_id = auth.uid()
+  or (
+    exists (select 1 from public.profiles p where p.id = sessions.user_id and p.share_stats = true)
+    and exists (
+      select 1 from public.friendships f
+      where f.status = 'accepted'
+        and ((f.requester_id = auth.uid() and f.addressee_id = sessions.user_id)
+          or (f.addressee_id = auth.uid() and f.requester_id = sessions.user_id))
+    )
+  )
+  or exists (
+    select 1 from public.coach_links c
+    where c.status = 'accepted' and c.coach_id = auth.uid()
+      and c.athlete_id = sessions.user_id
+  )
+);
+
+
 
 -- Les profils ne contiennent que des informations publiques (aucun e-mail ni mot de passe).
 drop policy if exists "Signed-in users can find profiles" on public.profiles;
@@ -145,5 +210,8 @@ begin
   end if;
   if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='profiles') then
     alter publication supabase_realtime add table public.profiles;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='coach_links') then
+    alter publication supabase_realtime add table public.coach_links;
   end if;
 end $$;
