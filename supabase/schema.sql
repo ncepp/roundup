@@ -310,3 +310,74 @@ begin
   end if;
 end
 $feed$;
+
+
+-- ROUNDUP TRAINING + MESSAGING
+-- Migration applied to Supabase: roundup_training_and_messaging
+-- Coach-only writes require an accepted coach_links relationship.
+create table if not exists public.training_programs (
+ id uuid primary key default gen_random_uuid(), coach_id uuid not null references public.profiles(id) on delete cascade,
+ athlete_id uuid not null references public.profiles(id) on delete cascade,
+ title text not null check(char_length(title) between 2 and 100), description text not null default '',
+ starts_on date, ends_on date, status text not null default 'active' check(status in ('draft','active','completed','archived')),
+ created_at timestamptz not null default now(), updated_at timestamptz not null default now(), check(coach_id<>athlete_id)
+);
+create table if not exists public.program_exercises (
+ id uuid primary key default gen_random_uuid(), program_id uuid not null references public.training_programs(id) on delete cascade,
+ title text not null check(char_length(title) between 2 and 120), instructions text not null default '',
+ sport text not null default 'Autre', target_sets integer, target_reps text not null default '',
+ target_duration_minutes integer, scheduled_for date, sort_order integer not null default 0, created_at timestamptz not null default now()
+);
+create table if not exists public.exercise_completions (
+ id uuid primary key default gen_random_uuid(), exercise_id uuid not null references public.program_exercises(id) on delete cascade,
+ athlete_id uuid not null references public.profiles(id) on delete cascade, completed boolean not null default false,
+ athlete_note text not null default '', completed_at timestamptz, updated_at timestamptz not null default now(), unique(exercise_id,athlete_id)
+);
+create table if not exists public.athlete_goals (
+ id uuid primary key default gen_random_uuid(), coach_id uuid not null references public.profiles(id) on delete cascade,
+ athlete_id uuid not null references public.profiles(id) on delete cascade, title text not null,
+ description text not null default '', metric text not null default 'Séances', target_value numeric not null check(target_value>0),
+ unit text not null default '', due_date date, created_at timestamptz not null default now(), check(coach_id<>athlete_id)
+);
+create table if not exists public.goal_updates (
+ id uuid primary key default gen_random_uuid(), goal_id uuid not null references public.athlete_goals(id) on delete cascade,
+ athlete_id uuid not null references public.profiles(id) on delete cascade, current_value numeric not null default 0,
+ note text not null default '', created_at timestamptz not null default now()
+);
+create table if not exists public.session_feedback (
+ id uuid primary key default gen_random_uuid(), session_id uuid not null references public.sessions(id) on delete cascade,
+ coach_id uuid not null references public.profiles(id) on delete cascade, athlete_id uuid not null references public.profiles(id) on delete cascade,
+ comment text not null, created_at timestamptz not null default now(), updated_at timestamptz not null default now(), unique(session_id,coach_id)
+);
+create table if not exists public.conversations (
+ id uuid primary key default gen_random_uuid(), kind text not null default 'group' check(kind in ('direct','group')),
+ title text not null default '', created_by uuid not null references public.profiles(id) on delete cascade,
+ created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+);
+create table if not exists public.conversation_members (
+ conversation_id uuid not null references public.conversations(id) on delete cascade,
+ user_id uuid not null references public.profiles(id) on delete cascade, role text not null default 'member',
+ joined_at timestamptz not null default now(), primary key(conversation_id,user_id)
+);
+create table if not exists public.messages (
+ id uuid primary key default gen_random_uuid(), conversation_id uuid not null references public.conversations(id) on delete cascade,
+ sender_id uuid not null references public.profiles(id) on delete cascade, content text not null check(char_length(content) between 1 and 4000),
+ created_at timestamptz not null default now(), edited_at timestamptz
+);
+
+alter table public.training_programs enable row level security;
+alter table public.program_exercises enable row level security;
+alter table public.exercise_completions enable row level security;
+alter table public.athlete_goals enable row level security;
+alter table public.goal_updates enable row level security;
+alter table public.session_feedback enable row level security;
+alter table public.conversations enable row level security;
+alter table public.conversation_members enable row level security;
+alter table public.messages enable row level security;
+
+grant usage on schema private to authenticated;
+grant select,insert,update,delete on public.training_programs,public.program_exercises,public.exercise_completions,
+ public.athlete_goals,public.goal_updates,public.session_feedback,public.conversations,public.conversation_members,public.messages to authenticated;
+
+-- The detailed RLS policies are installed in the named Supabase migrations.
+-- Conversation membership helper functions run as the database owner but always bind access to auth.uid().
