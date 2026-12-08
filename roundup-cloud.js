@@ -211,21 +211,22 @@
 
 
   async function loadFeed() {
-    const feed = $('activityFeed');
-    if (!feed) return;
+    const feeds = [$('activityFeed'), $('coachActivityFeed')].filter(Boolean);
+    if (!feeds.length) return;
+    const render = html => feeds.forEach(feed => { feed.innerHTML = html; });
     if (!currentUser) {
-      feed.innerHTML = '<p class="entry-sub">Connecte ton compte ROUNDUP Cloud pour accéder au fil communautaire.</p>';
+      render('<p class="entry-sub">Connecte ton compte ROUNDUP Cloud pour accéder au fil communautaire.</p>');
       return;
     }
     const { data: posts, error } = await client.from('activity_posts')
       .select('id,user_id,session_id,caption,created_at,profiles(username,display_name),sessions(sport,session_date,duration,intensity)')
       .order('created_at', { ascending: false }).limit(30);
     if (error) {
-      feed.innerHTML = '<p class="entry-sub">Impossible de charger le fil : ' + esc(error.message) + '</p>';
+      render('<p class="entry-sub">Impossible de charger le fil : ' + esc(error.message) + '</p>');
       return;
     }
     if (!posts?.length) {
-      feed.innerHTML = '<p class="entry-sub">Le fil est encore vide. Enregistre une séance et partage-la avec tes amis !</p>';
+      render('<p class="entry-sub">Le fil est encore vide. Enregistre une séance et partage-la avec tes amis !</p>');
       return;
     }
     const ids = posts.map(p => p.id);
@@ -234,11 +235,11 @@
       client.from('activity_comments').select('id,post_id,user_id,content,created_at,profiles(username,display_name)').in('post_id', ids).order('created_at', { ascending: true })
     ]);
     if (likesResult.error || commentsResult.error) {
-      feed.innerHTML = '<p class="entry-sub">Erreur de chargement des réactions et commentaires.</p>';
+      render('<p class="entry-sub">Erreur de chargement des réactions et commentaires.</p>');
       return;
     }
     const likes = likesResult.data || [], comments = commentsResult.data || [];
-    feed.innerHTML = posts.map(post => {
+    render(posts.map(post => {
       const profile = post.profiles || {}, session = post.sessions || {};
       const postLikes = likes.filter(x => x.post_id === post.id);
       const liked = postLikes.some(x => x.user_id === currentUser.id);
@@ -263,7 +264,7 @@
         '<form data-feed-comment-form="' + post.id + '" style="display:flex;gap:6px;margin-top:8px;">' +
         '<input type="text" name="comment" maxlength="280" placeholder="Écrire un commentaire…" required style="min-width:0;flex:1;" />' +
         '<button type="submit" class="btn-mini">Envoyer</button></form></article>';
-    }).join('');
+    }).join(''));
   }
 
   async function publishSession(localId) {
@@ -416,8 +417,10 @@
   $('coachInviteBtn')?.addEventListener('click',inviteCoachStudent);
   $('coachRequestsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-coach-link]');if(b)answerCoachRequest(b.dataset.coachLink,b.dataset.coachAnswer);});
   $('coachStudentsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-coach-remove]');if(b && confirm('Retirer cet élève de ton suivi ?'))removeCoachStudent(b.dataset.coachRemove);});
-  $('activityFeed')?.addEventListener('click',e=>{const b=e.target.closest('[data-feed-like]');if(b)togglePostLike(b.dataset.feedLike);});
-  $('activityFeed')?.addEventListener('submit',e=>{const form=e.target.closest('[data-feed-comment-form]');if(!form)return;e.preventDefault();const input=form.querySelector('input[name=comment]');const value=input?.value||'';addFeedComment(form.dataset.feedCommentForm,value);});
+  ['activityFeed','coachActivityFeed'].forEach(id=>{
+    $(id)?.addEventListener('click',e=>{const b=e.target.closest('[data-feed-like]');if(b)togglePostLike(b.dataset.feedLike);});
+    $(id)?.addEventListener('submit',e=>{const form=e.target.closest('[data-feed-comment-form]');if(!form)return;e.preventDefault();const input=form.querySelector('input[name=comment]');const value=input?.value||'';addFeedComment(form.dataset.feedCommentForm,value);});
+  });
   client.auth.getSession().then(({data})=>connect(data.session));
   client.auth.onAuthStateChange((_event,session)=>{if(session?.user?.id!==currentUser?.id)connect(session);});
 })();
