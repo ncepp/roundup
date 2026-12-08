@@ -299,20 +299,17 @@
           </div>
           <input type="file" id="friendsFileInput" accept=".json" style="display:none;" />
           <p style="font-size:0.82rem;color:var(--text-dim);margin-bottom:12px;">
-            Ajoute un ami manuellement ou importe son fichier bilan (.json) pour comparer tes minutes, séances, points et intensité.
+            Retrouve tes amis ROUNDUP et compare leurs statistiques synchronisées en direct.
           </p>
-
           <div class="profile-summary-card">
-            <div style="font-size:0.82rem;font-weight:800;color:var(--primary);margin-bottom:8px;">Ajouter un ami rapidement</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-              <input type="text" id="quickFriendName" placeholder="Nom de l'ami" />
-              <input type="number" id="quickFriendPoints" placeholder="Points (ex: 150)" min="0" />
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-              <input type="number" id="quickFriendMinutes" placeholder="Minutes (ex: 180)" min="0" />
-              <input type="number" id="quickFriendSessions" placeholder="Séances (ex: 4)" min="0" />
-            </div>
-            <button type="button" class="btn-submit" id="quickAddFriendBtn" style="margin-top:10px;padding:10px;">+ Ajouter à mes amis</button>
+            <div style="font-size:0.86rem;font-weight:800;color:var(--primary);margin-bottom:8px;">Ajouter un ami ROUNDUP</div>
+            <input type="text" id="cloudFriendUsername" placeholder="Pseudo de ton ami (ex : alex_92)" autocomplete="off" />
+            <button type="button" class="btn-submit" id="cloudAddFriendBtn">Envoyer une demande d’ami</button>
+            <div class="field-label">Demandes reçues</div>
+            <div id="cloudRequestsList"><p class="entry-sub">Connecte ton compte cloud pour voir tes demandes.</p></div>
+            <div class="field-label">Mes amis connectés</div>
+            <div id="cloudFriendsList"><p class="entry-sub">Connecte ton compte cloud pour afficher tes amis.</p></div>
+            <p class="entry-sub" style="margin-top:10px;">Les statistiques se mettent à jour automatiquement lorsqu’un ami enregistre une séance.</p>
           </div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 8px;flex-wrap:wrap;">
@@ -354,6 +351,30 @@
           <input type="number" id="editProfGoal" min="30" max="2000" />
 
           <button type="button" class="btn-submit" id="saveProfBtn">Mettre à jour mon profil ✓</button>
+          <div class="section" style="margin-top:16px;">
+            <div class="kicker">COMPTE EN LIGNE</div>
+            <h2>ROUNDUP Cloud</h2>
+            <p class="entry-sub" style="margin-bottom:10px;">Crée un compte cloud avec un e-mail pour retrouver tes données sur tes appareils et ajouter des amis.</p>
+            <div id="cloudAuthForm">
+              <label class="field-label">E-mail</label>
+              <input type="email" id="cloudEmail" placeholder="toi@exemple.fr" autocomplete="email" />
+              <label class="field-label">Mot de passe (8 caractères minimum)</label>
+              <input type="password" id="cloudPassword" placeholder="Mot de passe sécurisé" autocomplete="new-password" />
+              <label class="field-label">Pseudo ROUNDUP (unique)</label>
+              <input type="text" id="cloudUsername" placeholder="ex : terence_boxe" maxlength="20" autocomplete="username" />
+              <button type="button" class="btn-submit" id="cloudSignUpBtn">Créer mon compte cloud</button>
+              <button type="button" class="btn-mini" id="cloudSignInBtn" style="width:100%;margin-top:8px;padding:10px;">J’ai déjà un compte cloud · Me connecter</button>
+            </div>
+            <div id="cloudAccountInfo" style="display:none;">
+              <p class="entry-sub">Connecté avec <strong id="cloudConnectedAs">@ROUNDUP</strong></p>
+              <label class="field-label" style="display:flex;align-items:center;gap:8px;">
+                <input type="checkbox" id="cloudShareStats" checked style="width:18px;height:18px;accent-color:var(--primary);" />
+                Autoriser mes amis acceptés à voir mes statistiques
+              </label>
+              <button type="button" class="btn-mini" id="cloudSignOutBtn" style="width:100%;margin-top:10px;padding:10px;">Déconnecter le compte cloud</button>
+            </div>
+            <p id="cloudStatus" class="auth-error" aria-live="polite">Connecte ton compte cloud pour activer la synchronisation.</p>
+          </div>
           <button type="button" class="btn-mini" id="logoutBtn" style="width:100%;margin-top:10px;padding:10px;">🔒 Se déconnecter / Changer de profil</button>
         </div>
       </div>
@@ -389,6 +410,8 @@
   <script src="statistiques-avancees.js"></script>
   <script src="defis-sportifs.js"></script>
   <script src="espace-coach.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="roundup-cloud.js"></script>
   <script>
     let authMode = 'register';
     document.getElementById('sessionDate').valueAsDate = new Date();
@@ -504,7 +527,7 @@
       document.getElementById('intensityDisplay').textContent = slider.value + '/10';
     });
 
-    document.getElementById('saveBtn').addEventListener('click', () => {
+    document.getElementById('saveBtn').addEventListener('click', async () => {
       const sessions = getSessions();
       sessions.unshift({
         id: 'sess_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
@@ -516,6 +539,10 @@
         notes: document.getElementById('sessionNotes').value.trim()
       });
       saveSessions(sessions);
+      if (window.RoundUpCloud) {
+        try { await RoundUpCloud.syncSessions(sessions); }
+        catch (e) { console.error('ROUNDUP cloud sync:', e); }
+      }
       document.getElementById('sessionNotes').value = '';
       renderAll();
       switchTab('view-history');
@@ -525,6 +552,7 @@
       if (!confirm('Supprimer définitivement cette séance ?')) return;
       const filtered = getSessions().filter(s => String(s.id) !== String(sessionId));
       saveSessions(filtered);
+      if (window.RoundUpCloud) RoundUpCloud.deleteSession(sessionId).catch(e => console.error('ROUNDUP cloud delete:', e));
       renderAll();
     };
 
