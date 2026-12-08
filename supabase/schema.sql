@@ -86,6 +86,7 @@ create index if not exists coach_links_coach_status_idx on public.coach_links (c
 
 -- Un eleve accepte autorise son coach a consulter ses seances.
 drop policy if exists "Read own and shared friends sessions" on public.sessions;
+drop policy if exists "Read own, shared friends and coach sessions" on public.sessions;
 create policy "Read own, shared friends and coach sessions"
 on public.sessions for select to authenticated
 using (
@@ -147,21 +148,6 @@ create policy "Participants delete friendship"
 on public.friendships for delete to authenticated
 using (requester_id = auth.uid() or addressee_id = auth.uid());
 
-drop policy if exists "Read own and shared friends sessions" on public.sessions;
-create policy "Read own and shared friends sessions"
-on public.sessions for select to authenticated
-using (
-  user_id = auth.uid()
-  or (
-    exists (select 1 from public.profiles p where p.id = sessions.user_id and p.share_stats = true)
-    and exists (
-      select 1 from public.friendships f
-      where f.status = 'accepted'
-        and ((f.requester_id = auth.uid() and f.addressee_id = sessions.user_id)
-          or (f.addressee_id = auth.uid() and f.requester_id = sessions.user_id))
-    )
-  )
-);
 
 drop policy if exists "Insert own sessions" on public.sessions;
 create policy "Insert own sessions" on public.sessions for insert to authenticated
