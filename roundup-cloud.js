@@ -322,6 +322,7 @@
     if (!currentUser) {
       if (channel) client.removeChannel(channel);
       channel = null;
+      if ($('activityFeed')) $('activityFeed').innerHTML = '<p class="entry-sub">Connecte ton compte ROUNDUP Cloud pour accéder au fil communautaire.</p>';
       say('Connecte ton compte ROUNDUP Cloud pour activer les amis en direct.');
       return;
     }
