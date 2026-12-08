@@ -57,15 +57,25 @@ alter table public.sessions enable row level security;
 
 alter table public.coach_links enable row level security;
 
+-- Droits explicites pour l'API Data : les politiques RLS filtrent ensuite les lignes.
+revoke all on public.profiles, public.friendships, public.sessions, public.coach_links from anon, authenticated;
+grant select on public.profiles to authenticated;
+grant update (display_name, share_stats) on public.profiles to authenticated;
+grant select, insert, delete on public.friendships to authenticated;
+grant update (status) on public.friendships to authenticated;
+grant select, insert, update, delete on public.sessions to authenticated;
+grant select, insert, delete on public.coach_links to authenticated;
+grant update (status) on public.coach_links to authenticated;
+
 drop policy if exists "Participants read coach links" on public.coach_links;
 create policy "Participants read coach links"
 on public.coach_links for select to authenticated
-using (coach_id = auth.uid() or athlete_id = auth.uid());
+using (coach_id = (select auth.uid()) or athlete_id = (select auth.uid()));
 
 drop policy if exists "Coaches send own pending requests" on public.coach_links;
 create policy "Coaches send own pending requests"
 on public.coach_links for insert to authenticated
-with check (coach_id = auth.uid() and status = 'pending' and coach_id <> athlete_id);
+with check (coach_id = (select auth.uid()) and status = 'pending' and coach_id <> athlete_id);
 
 revoke update on public.coach_links from authenticated;
 grant update (status) on public.coach_links to authenticated;
@@ -73,13 +83,13 @@ grant update (status) on public.coach_links to authenticated;
 drop policy if exists "Athletes answer coach requests" on public.coach_links;
 create policy "Athletes answer coach requests"
 on public.coach_links for update to authenticated
-using (athlete_id = auth.uid() and status = 'pending')
-with check (athlete_id = auth.uid() and status in ('accepted','declined'));
+using (athlete_id = (select auth.uid()) and status = 'pending')
+with check (athlete_id = (select auth.uid()) and status in ('accepted','declined'));
 
 drop policy if exists "Participants delete coach links" on public.coach_links;
 create policy "Participants delete coach links"
 on public.coach_links for delete to authenticated
-using (coach_id = auth.uid() or athlete_id = auth.uid());
+using (coach_id = (select auth.uid()) or athlete_id = (select auth.uid()));
 
 create index if not exists coach_links_athlete_status_idx on public.coach_links (athlete_id, status);
 create index if not exists coach_links_coach_status_idx on public.coach_links (coach_id, status);
@@ -90,19 +100,19 @@ drop policy if exists "Read own, shared friends and coach sessions" on public.se
 create policy "Read own, shared friends and coach sessions"
 on public.sessions for select to authenticated
 using (
-  user_id = auth.uid()
+  user_id = (select auth.uid())
   or (
     exists (select 1 from public.profiles p where p.id = sessions.user_id and p.share_stats = true)
     and exists (
       select 1 from public.friendships f
       where f.status = 'accepted'
-        and ((f.requester_id = auth.uid() and f.addressee_id = sessions.user_id)
-          or (f.addressee_id = auth.uid() and f.requester_id = sessions.user_id))
+        and ((f.requester_id = (select auth.uid()) and f.addressee_id = sessions.user_id)
+          or (f.addressee_id = (select auth.uid()) and f.requester_id = sessions.user_id))
     )
   )
   or exists (
     select 1 from public.coach_links c
-    where c.status = 'accepted' and c.coach_id = auth.uid()
+    where c.status = 'accepted' and c.coach_id = (select auth.uid())
       and c.athlete_id = sessions.user_id
   )
 );
@@ -117,7 +127,7 @@ on public.profiles for select to authenticated using (true);
 drop policy if exists "Users update safe profile fields" on public.profiles;
 create policy "Users update safe profile fields"
 on public.profiles for update to authenticated
-using (id = auth.uid()) with check (id = auth.uid());
+using (id = (select auth.uid())) with check (id = (select auth.uid()));
 
 -- Interdire la modification du pseudo et des points depuis le navigateur.
 revoke update on public.profiles from authenticated;
@@ -126,12 +136,12 @@ grant update (display_name, share_stats) on public.profiles to authenticated;
 drop policy if exists "Participants read friendship rows" on public.friendships;
 create policy "Participants read friendship rows"
 on public.friendships for select to authenticated
-using (requester_id = auth.uid() or addressee_id = auth.uid());
+using (requester_id = (select auth.uid()) or addressee_id = (select auth.uid()));
 
 drop policy if exists "Users send own pending requests" on public.friendships;
 create policy "Users send own pending requests"
 on public.friendships for insert to authenticated
-with check (requester_id = auth.uid() and status = 'pending' and requester_id <> addressee_id);
+with check (requester_id = (select auth.uid()) and status = 'pending' and requester_id <> addressee_id);
 
 -- Seul le statut peut être modifié lors de l'acceptation/refus d'une demande.
 revoke update on public.friendships from authenticated;
@@ -140,32 +150,35 @@ grant update (status) on public.friendships to authenticated;
 drop policy if exists "Recipient can answer request" on public.friendships;
 create policy "Recipient can answer request"
 on public.friendships for update to authenticated
-using (addressee_id = auth.uid() and status = 'pending')
-with check (addressee_id = auth.uid() and status in ('accepted','declined'));
+using (addressee_id = (select auth.uid()) and status = 'pending')
+with check (addressee_id = (select auth.uid()) and status in ('accepted','declined'));
 
 drop policy if exists "Participants delete friendship" on public.friendships;
 create policy "Participants delete friendship"
 on public.friendships for delete to authenticated
-using (requester_id = auth.uid() or addressee_id = auth.uid());
+using (requester_id = (select auth.uid()) or addressee_id = (select auth.uid()));
 
 
 drop policy if exists "Insert own sessions" on public.sessions;
 create policy "Insert own sessions" on public.sessions for insert to authenticated
-with check (user_id = auth.uid());
+with check (user_id = (select auth.uid()));
 
 drop policy if exists "Update own sessions" on public.sessions;
 create policy "Update own sessions" on public.sessions for update to authenticated
-using (user_id = auth.uid()) with check (user_id = auth.uid());
+using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
 drop policy if exists "Delete own sessions" on public.sessions;
 create policy "Delete own sessions" on public.sessions for delete to authenticated
-using (user_id = auth.uid());
+using (user_id = (select auth.uid()));
 
-create or replace function public.handle_new_roundup_user()
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+
+create or replace function private.handle_new_roundup_user()
 returns trigger
 language plpgsql
 security definer set search_path = ''
-as $$
+as $function$
 declare
   chosen_username text;
   chosen_name text;
@@ -180,11 +193,12 @@ begin
   on conflict (id) do nothing;
   return new;
 end;
-$$;
+$function$;
+revoke all on function private.handle_new_roundup_user() from public, anon, authenticated;
 
 drop trigger if exists on_roundup_user_created on auth.users;
 create trigger on_roundup_user_created after insert on auth.users
-for each row execute procedure public.handle_new_roundup_user();
+for each row execute procedure private.handle_new_roundup_user();
 
 do $$
 begin
