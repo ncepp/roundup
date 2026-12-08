@@ -108,6 +108,7 @@
     channel = client.channel('roundup-live-' + currentUser.id)
       .on('postgres_changes', {event:'*',schema:'public',table:'sessions'}, scheduleRefresh)
       .on('postgres_changes', {event:'*',schema:'public',table:'friendships'}, scheduleRefresh)
+      .on('postgres_changes', {event:'*',schema:'public',table:'profiles'}, scheduleRefresh)
       .subscribe();
   }
   async function connect(session) {
