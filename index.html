@@ -547,12 +547,19 @@
     });
 
     function getSessions() {
-      return JSON.parse(localStorage.getItem(RoundUpAuth.getUserSessionsKey()) || '[]');
+      try {
+        const stored = JSON.parse(localStorage.getItem(RoundUpAuth.getUserSessionsKey()) || '[]');
+        return Array.isArray(stored) ? stored.filter(session => session && typeof session === 'object') : [];
+      } catch (error) {
+        console.warn('ROUNDUP: historique local illisible, affichage sans séances.', error);
+        return [];
+      }
     }
 
     function saveSessions(list) {
-      list.sort((a, b) => new Date(b.date) - new Date(a.date));
-      localStorage.setItem(RoundUpAuth.getUserSessionsKey(), JSON.stringify(list));
+      const safeList = Array.isArray(list) ? list : [];
+      safeList.sort((a, b) => new Date(b.date) - new Date(a.date));
+      localStorage.setItem(RoundUpAuth.getUserSessionsKey(), JSON.stringify(safeList));
     }
 
     function bindPills(id) {
