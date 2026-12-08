@@ -384,10 +384,14 @@
     if (!profile) return say('Aucun compte trouvé avec ce pseudo. Vérifie son orthographe.',true);
     if (profile.id === currentUser.id) return say('Tu ne peux pas t’ajouter toi-même.',true);
 
-    const {data:existing,error:relationError} = await client.from('friendships').select('id,requester_id,addressee_id,status')
-      .or('and(requester_id.eq.' + currentUser.id + ',addressee_id.eq.' + profile.id + '),and(requester_id.eq.' + profile.id + ',addressee_id.eq.' + currentUser.id + ')')
-      .maybeSingle();
-    if (relationError) return say('Vérification de la demande impossible : ' + relationError.message,true);
+    const direct = await client.from('friendships').select('id,requester_id,addressee_id,status')
+      .eq('requester_id',currentUser.id).eq('addressee_id',profile.id).maybeSingle();
+    if (direct.error) return say('Vérification de la demande impossible : ' + direct.error.message,true);
+    const reverse = direct.data ? {data:null,error:null} : await client.from('friendships')
+      .select('id,requester_id,addressee_id,status').eq('requester_id',profile.id)
+      .eq('addressee_id',currentUser.id).maybeSingle();
+    if (reverse.error) return say('Vérification de la demande impossible : ' + reverse.error.message,true);
+    const existing = direct.data || reverse.data;
     if (existing?.status === 'accepted') return say('Vous êtes déjà amis.',true);
     if (existing?.status === 'pending' && existing.requester_id === currentUser.id) return say('Tu as déjà envoyé une demande à ce sportif.',true);
     if (existing?.status === 'pending' && existing.addressee_id === currentUser.id) {
