@@ -5,6 +5,7 @@
   const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
   let currentUser = null;
   let channel = null;
+  let authInitPromise = null;
   let refreshTimer = null;
   let refreshInterval = null;
   const $ = (id) => document.getElementById(id);
@@ -61,7 +62,7 @@
   }
 
   async function loadFriends() {
-    if (!currentUser) return;
+    if (!currentUser && !await ensureCloudUser()) return;
     const [sentResult, receivedResult] = await Promise.all([
       client.from('friendships').select('id,requester_id,addressee_id,status').eq('requester_id', currentUser.id),
       client.from('friendships').select('id,requester_id,addressee_id,status').eq('addressee_id', currentUser.id)
@@ -131,7 +132,7 @@
   }
 
   async function loadCoachData() {
-    if (!currentUser) return;
+    if (!currentUser && !await ensureCloudUser()) return;
     const { data: links, error } = await client.from('coach_links')
       .select('id,coach_id,athlete_id,status,created_at')
       .or('coach_id.eq.' + currentUser.id + ',athlete_id.eq.' + currentUser.id);
@@ -396,8 +397,27 @@
     if (error) return say(error.message,true);
     await connect(data.session);
   }
+  async function ensureCloudUser() {
+    // Relit la session persistée avant toute action sensible : évite un currentUser
+    // resté null pendant le démarrage ou après un changement d'onglet.
+    const { data, error } = await client.auth.getSession();
+    if (error) {
+      say('Vérification de la connexion impossible : ' + error.message, true);
+      return null;
+    }
+    if (!data.session?.user) {
+      currentUser = null;
+      toggleAuth(false);
+      say('Ta session ROUNDUP Cloud a expiré. Reconnecte-toi dans Profil.', true);
+      return null;
+    }
+    if (currentUser?.id !== data.session.user.id) await connect(data.session);
+    currentUser = data.session.user;
+    return currentUser;
+  }
+
   async function addFriend() {
-    if (!currentUser) return say('Connecte-toi d’abord à ROUNDUP Cloud.',true);
+    if (!await ensureCloudUser()) return;
     const username = ($('cloudFriendUsername')?.value || '').trim().toLowerCase();
     if (!/^[a-z0-9_]{3,20}$/.test(username)) return say('Entre un pseudo ROUNDUP valide.',true);
     const {data:profile,error:findError} = await client.from('profiles').select('id,username').eq('username',username).maybeSingle();
@@ -502,6 +522,21 @@
     $(id)?.addEventListener('click',e=>{const b=e.target.closest('[data-feed-like]');if(b)togglePostLike(b.dataset.feedLike);});
     $(id)?.addEventListener('submit',e=>{const form=e.target.closest('[data-feed-comment-form]');if(!form)return;e.preventDefault();const input=form.querySelector('input[name=comment]');const value=input?.value||'';addFeedComment(form.dataset.feedCommentForm,value);});
   });
-  client.auth.getSession().then(({data})=>connect(data.session));
-  client.auth.onAuthStateChange((_event,session)=>{if(session?.user?.id!==currentUser?.id)connect(session);});
+  // Ne pas appeler les API Supabase directement dans onAuthStateChange :
+  // le callback est différé pour éviter de bloquer le verrou interne d'auth.
+  client.auth.onAuthStateChange((_event, session) => {
+    setTimeout(() => {
+      if (session?.user?.id !== currentUser?.id || (!session && currentUser)) {
+        connect(session);
+      }
+    }, 0);
+  });
+
+  authInitPromise = client.auth.getSession().then(({ data, error }) => {
+    if (error) {
+      say('Impossible de restaurer la session ROUNDUP Cloud : ' + error.message, true);
+      return;
+    }
+    return connect(data.session);
+  }).catch(error => say('Erreur au démarrage du compte cloud : ' + error.message, true));
 })();
