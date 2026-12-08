@@ -646,6 +646,20 @@
       if (hint) hint.textContent = isExpanded ? 'Appuyer pour lire toute la note' : 'Appuyer pour réduire';
     };
 
+    let roundUpChartTouchStartX = null;
+    const dailyChartContainer = document.getElementById('advancedChart');
+    dailyChartContainer.addEventListener('touchstart', event => {
+      roundUpChartTouchStartX = event.changedTouches[0].clientX;
+    }, { passive: true });
+    dailyChartContainer.addEventListener('touchend', event => {
+      if (roundUpChartTouchStartX === null) return;
+      const deltaX = event.changedTouches[0].clientX - roundUpChartTouchStartX;
+      roundUpChartTouchStartX = null;
+      if (Math.abs(deltaX) < 45) return;
+      if (deltaX > 0) window.changeChartWeek(1);
+      else window.changeChartWeek(-1);
+    }, { passive: true });
+
     window.roundUpChartWeekOffset = window.roundUpChartWeekOffset || 0;
     window.changeChartWeek = function(direction) {
       const nextOffset = window.roundUpChartWeekOffset - direction;
