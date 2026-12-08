@@ -297,6 +297,16 @@ drop policy if exists "Delete own comments" on public.activity_comments;
 create policy "Delete own comments" on public.activity_comments for delete to authenticated
 using (user_id = (select auth.uid()));
 
-alter publication supabase_realtime add table public.activity_posts;
-alter publication supabase_realtime add table public.activity_likes;
-alter publication supabase_realtime add table public.activity_comments;
+do $feed$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='activity_posts') then
+    alter publication supabase_realtime add table public.activity_posts;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='activity_likes') then
+    alter publication supabase_realtime add table public.activity_likes;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='activity_comments') then
+    alter publication supabase_realtime add table public.activity_comments;
+  end if;
+end
+$feed$;
