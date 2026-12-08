@@ -11,7 +11,13 @@ const RoundUpAuth = {
   },
 
   getProfiles() {
-    return JSON.parse(localStorage.getItem(PROFILES_KEY) || '[]');
+    try {
+      const raw = JSON.parse(localStorage.getItem(PROFILES_KEY) || '[]');
+      return Array.isArray(raw) ? raw.filter(p => p && typeof p === 'object' && typeof p.id === 'string') : [];
+    } catch (error) {
+      console.warn('ROUNDUP: profils locaux illisibles, liste vide utilisée.', error);
+      return [];
+    }
   },
 
   saveProfiles(profiles) {
@@ -29,7 +35,7 @@ const RoundUpAuth = {
     if (!password || password.length < 4) throw new Error('Choisis un mot de passe (4 caractères minimum).');
 
     const profiles = this.getProfiles();
-    if (profiles.some(p => p.name.toLowerCase() === cleanName.toLowerCase())) {
+    if (profiles.some(p => String(p.name || '').toLowerCase() === cleanName.toLowerCase())) {
       throw new Error('Ce profil existe déjà. Utilise l’onglet Connexion.');
     }
 
@@ -54,7 +60,7 @@ const RoundUpAuth = {
   async login(name, password) {
     const cleanName = (name || '').trim();
     const profiles = this.getProfiles();
-    const user = profiles.find(p => p.name.toLowerCase() === cleanName.toLowerCase());
+    const user = profiles.find(p => String(p.name || '').toLowerCase() === cleanName.toLowerCase());
     if (!user) throw new Error('Profil introuvable.');
     const hash = await this.hashPassword(password || '');
     if (user.passwordHash !== hash) throw new Error('Mot de passe incorrect.');
