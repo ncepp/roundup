@@ -529,7 +529,14 @@
   window.RoundUpCloud = {client,syncSessions,deleteSession,publishSession,loadFriends,loadCoachData,loadFeed,onLocalReady};
   $('cloudSignUpBtn')?.addEventListener('click',signUp);
   $('cloudSignInBtn')?.addEventListener('click',signIn);
-  $('cloudAddFriendBtn')?.addEventListener('click',addFriend);
+  $('cloudAddFriendBtn')?.addEventListener('click',async()=>{
+    const button=$('cloudAddFriendBtn');
+    if(button.disabled)return;
+    button.disabled=true;
+    try{await addFriend();}
+    catch(error){say('Erreur pendant l’envoi de la demande : '+error.message,true);}
+    finally{button.disabled=false;}
+  });
   $('cloudShareStats')?.addEventListener('change',sharingChanged);
   $('cloudSignOutBtn')?.addEventListener('click',signOut);
   $('cloudRequestsList')?.addEventListener('click',e=>{
@@ -557,4 +564,15 @@
       connect(session).catch(error => say('Erreur de connexion ROUNDUP Cloud : ' + error.message, true));
     }, 0);
   });
+
+  // À chaque retour dans l’application, rafraîchit les demandes reçues
+  // même si le navigateur a suspendu le temps réel en arrière-plan.
+  function refreshSocialData() {
+    if (!currentUser || document.hidden) return;
+    loadFriends();
+    loadCoachData();
+    loadFeed();
+  }
+  document.addEventListener('visibilitychange', refreshSocialData);
+  window.addEventListener('focus', refreshSocialData);
 })();
