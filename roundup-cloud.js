@@ -209,9 +209,100 @@
     await loadCoachData();
   }
 
+
+  async function loadFeed() {
+    const feed = $('activityFeed');
+    if (!feed) return;
+    if (!currentUser) {
+      feed.innerHTML = '<p class="entry-sub">Connecte ton compte ROUNDUP Cloud pour accéder au fil communautaire.</p>';
+      return;
+    }
+    const { data: posts, error } = await client.from('activity_posts')
+      .select('id,user_id,session_id,caption,created_at,profiles(username,display_name),sessions(sport,session_date,duration,intensity)')
+      .order('created_at', { ascending: false }).limit(30);
+    if (error) {
+      feed.innerHTML = '<p class="entry-sub">Impossible de charger le fil : ' + esc(error.message) + '</p>';
+      return;
+    }
+    if (!posts?.length) {
+      feed.innerHTML = '<p class="entry-sub">Le fil est encore vide. Enregistre une séance et partage-la avec tes amis !</p>';
+      return;
+    }
+    const ids = posts.map(p => p.id);
+    const [likesResult, commentsResult] = await Promise.all([
+      client.from('activity_likes').select('post_id,user_id').in('post_id', ids),
+      client.from('activity_comments').select('id,post_id,user_id,content,created_at,profiles(username,display_name)').in('post_id', ids).order('created_at', { ascending: true })
+    ]);
+    if (likesResult.error || commentsResult.error) {
+      feed.innerHTML = '<p class="entry-sub">Erreur de chargement des réactions et commentaires.</p>';
+      return;
+    }
+    const likes = likesResult.data || [], comments = commentsResult.data || [];
+    feed.innerHTML = posts.map(post => {
+      const profile = post.profiles || {}, session = post.sessions || {};
+      const postLikes = likes.filter(x => x.post_id === post.id);
+      const liked = postLikes.some(x => x.user_id === currentUser.id);
+      const postComments = comments.filter(x => x.post_id === post.id);
+      const commentHtml = postComments.slice(-4).map(c => {
+        const author = c.profiles || {};
+        return '<div class="entry-sub" style="padding:5px 0;"><strong>' + esc(author.display_name || author.username || 'Sportif') +
+          '</strong> : ' + esc(c.content) + '</div>';
+      }).join('');
+      const date = session.session_date || post.created_at?.slice(0,10) || '';
+      return '<article class="entry" style="display:block;margin-bottom:12px;">' +
+        '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">' +
+        '<strong>' + esc(profile.display_name || profile.username || 'Sportif') + '</strong>' +
+        '<span class="entry-sub">@' + esc(profile.username || 'roundup') + '</span></div>' +
+        '<p style="margin:10px 0 6px;">' + esc(post.caption || 'Nouvelle séance enregistrée 💪') + '</p>' +
+        '<div class="entry-sub">🏅 ' + esc(session.sport || 'Sport') + ' · ' + esc(date) + ' · ' +
+        (Number(session.duration) || 0) + ' min · Intensité ' + (Number(session.intensity) || 0) + '/10</div>' +
+        '<div style="display:flex;align-items:center;gap:10px;margin-top:10px;">' +
+        '<button type="button" class="btn-mini" data-feed-like="' + post.id + '">' + (liked ? '💚 Aimé' : '🤍 J’aime') +
+        ' (' + postLikes.length + ')</button><span class="entry-sub">' + postComments.length + ' commentaire(s)</span></div>' +
+        '<div style="margin-top:8px;">' + (commentHtml || '') + '</div>' +
+        '<form data-feed-comment-form="' + post.id + '" style="display:flex;gap:6px;margin-top:8px;">' +
+        '<input type="text" name="comment" maxlength="280" placeholder="Écrire un commentaire…" required style="min-width:0;flex:1;" />' +
+        '<button type="submit" class="btn-mini">Envoyer</button></form></article>';
+    }).join('');
+  }
+
+  async function publishSession(localId) {
+    if (!currentUser) return;
+    const { data: session, error: sessionError } = await client.from('sessions')
+      .select('id').eq('user_id', currentUser.id).eq('local_id', String(localId)).single();
+    if (sessionError) throw sessionError;
+    const { error } = await client.from('activity_posts').upsert({
+      user_id: currentUser.id, session_id: session.id, caption: 'Nouvelle séance enregistrée 💪'
+    }, { onConflict: 'session_id', ignoreDuplicates: true });
+    if (error) throw error;
+    await loadFeed();
+  }
+
+  async function togglePostLike(postId) {
+    if (!currentUser) return;
+    const { data: existing, error: readError } = await client.from('activity_likes')
+      .select('post_id').eq('post_id', postId).eq('user_id', currentUser.id).maybeSingle();
+    if (readError) return say('Impossible de vérifier le like : ' + readError.message, true);
+    const result = existing
+      ? await client.from('activity_likes').delete().eq('post_id', postId).eq('user_id', currentUser.id)
+      : await client.from('activity_likes').insert({ post_id: postId, user_id: currentUser.id });
+    if (result.error) return say('Impossible d’enregistrer le like : ' + result.error.message, true);
+    await loadFeed();
+  }
+
+  async function addFeedComment(postId, content) {
+    const clean = String(content || '').trim();
+    if (!currentUser || !clean || clean.length > 280) return;
+    const { error } = await client.from('activity_comments').insert({
+      post_id: postId, user_id: currentUser.id, content: clean
+    });
+    if (error) return say('Impossible de publier le commentaire : ' + error.message, true);
+    await loadFeed();
+  }
+
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => { loadFriends(); loadCoachData(); }, 300);
+    refreshTimer = setTimeout(() => { loadFriends(); loadCoachData(); loadFeed(); }, 300);
   }
   function subscribe() {
     if (channel) client.removeChannel(channel);
@@ -220,6 +311,9 @@
       .on('postgres_changes', {event:'*',schema:'public',table:'friendships'}, scheduleRefresh)
       .on('postgres_changes', {event:'*',schema:'public',table:'profiles'}, scheduleRefresh)
       .on('postgres_changes', {event:'*',schema:'public',table:'coach_links'}, scheduleRefresh)
+      .on('postgres_changes', {event:'*',schema:'public',table:'activity_posts'}, scheduleRefresh)
+      .on('postgres_changes', {event:'*',schema:'public',table:'activity_likes'}, scheduleRefresh)
+      .on('postgres_changes', {event:'*',schema:'public',table:'activity_comments'}, scheduleRefresh)
       .subscribe();
   }
   async function connect(session) {
@@ -249,6 +343,7 @@
     subscribe();
     await loadFriends();
     await loadCoachData();
+    await loadFeed();
   }
   async function signUp() {
     const email = $('cloudEmail')?.value.trim();
@@ -310,7 +405,7 @@
     if (data.session) await connect(data.session);
   }
 
-  window.RoundUpCloud = {client,syncSessions,deleteSession,loadFriends,loadCoachData,onLocalReady};
+  window.RoundUpCloud = {client,syncSessions,deleteSession,publishSession,loadFriends,loadCoachData,loadFeed,onLocalReady};
   $('cloudSignUpBtn')?.addEventListener('click',signUp);
   $('cloudSignInBtn')?.addEventListener('click',signIn);
   $('cloudAddFriendBtn')?.addEventListener('click',addFriend);
@@ -320,6 +415,8 @@
   $('coachInviteBtn')?.addEventListener('click',inviteCoachStudent);
   $('coachRequestsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-coach-link]');if(b)answerCoachRequest(b.dataset.coachLink,b.dataset.coachAnswer);});
   $('coachStudentsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-coach-remove]');if(b && confirm('Retirer cet élève de ton suivi ?'))removeCoachStudent(b.dataset.coachRemove);});
+  $('activityFeed')?.addEventListener('click',e=>{const b=e.target.closest('[data-feed-like]');if(b)togglePostLike(b.dataset.feedLike);});
+  $('activityFeed')?.addEventListener('submit',e=>{const form=e.target.closest('[data-feed-comment-form]');if(!form)return;e.preventDefault();const input=form.querySelector('input[name=comment]');const value=input?.value||'';addFeedComment(form.dataset.feedCommentForm,value);});
   client.auth.getSession().then(({data})=>connect(data.session));
   client.auth.onAuthStateChange((_event,session)=>{if(session?.user?.id!==currentUser?.id)connect(session);});
 })();
