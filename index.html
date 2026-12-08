@@ -305,6 +305,12 @@
           <p style="font-size:0.82rem;color:var(--text-dim);margin-bottom:12px;">
             Retrouve tes amis ROUNDUP et compare leurs statistiques synchronisées en direct.
           </p>
+          <div class="profile-summary-card" style="margin-bottom:14px;">
+            <div class="kicker">ROUNDUP CLUB</div>
+            <h2 style="margin:4px 0 6px;">Le fil sportif</h2>
+            <p class="entry-sub" style="margin-bottom:10px;">Les séances partagées par tes amis et les sportifs que tu accompagnes. Réagis et encourage la communauté.</p>
+            <div id="activityFeed"><p class="entry-sub">Connecte ton compte ROUNDUP Cloud pour accéder au fil communautaire.</p></div>
+          </div>
           <div class="profile-summary-card">
             <div style="font-size:0.86rem;font-weight:800;color:var(--primary);margin-bottom:8px;">Ajouter un ami ROUNDUP</div>
             <input type="text" id="cloudFriendUsername" placeholder="Pseudo de ton ami (ex : alex_92)" autocomplete="off" />
@@ -545,7 +551,7 @@
 
     document.getElementById('saveBtn').addEventListener('click', async () => {
       const sessions = getSessions();
-      sessions.unshift({
+      const newSession = {
         id: 'sess_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
         sport: document.querySelector('#sportPills .pill-btn.active').dataset.val,
         type: document.querySelector('#typePills .pill-btn.active').dataset.val,
@@ -553,11 +559,14 @@
         duration: parseInt(document.getElementById('sessionDuration').value, 10) || 30,
         intensity: parseInt(document.getElementById('sessionIntensity').value, 10),
         notes: document.getElementById('sessionNotes').value.trim()
-      });
+      };
+      sessions.unshift(newSession);
       saveSessions(sessions);
       if (window.RoundUpCloud) {
-        try { await RoundUpCloud.syncSessions(sessions); }
-        catch (e) { console.error('ROUNDUP cloud sync:', e); }
+        try {
+          await RoundUpCloud.syncSessions(sessions);
+          await RoundUpCloud.publishSession(newSession.id);
+        } catch (e) { console.error('ROUNDUP cloud sync/feed:', e); }
       }
       document.getElementById('sessionNotes').value = '';
       renderAll();
