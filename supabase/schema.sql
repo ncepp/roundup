@@ -67,6 +67,10 @@ create policy "Users send own pending requests"
 on public.friendships for insert to authenticated
 with check (requester_id = auth.uid() and status = 'pending' and requester_id <> addressee_id);
 
+-- Seul le statut peut être modifié lors de l'acceptation/refus d'une demande.
+revoke update on public.friendships from authenticated;
+grant update (status) on public.friendships to authenticated;
+
 drop policy if exists "Recipient can answer request" on public.friendships;
 create policy "Recipient can answer request"
 on public.friendships for update to authenticated
@@ -138,5 +142,8 @@ begin
   end if;
   if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='friendships') then
     alter publication supabase_realtime add table public.friendships;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='profiles') then
+    alter publication supabase_realtime add table public.profiles;
   end if;
 end $$;
