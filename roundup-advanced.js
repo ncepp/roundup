@@ -38,6 +38,19 @@ function addUI(){
  if(!$('view-messages')){let d=document.createElement('div');d.id='view-messages';d.className='tab-view';d.innerHTML='<div class="hero"><div class="kicker">ROUNDUP MESSAGES</div><h1>Discutons.</h1><p class="entry-sub">Messages privés et groupes sportifs.</p></div><div id="messagesMount"></div>';a.appendChild(d);}
  const nav=$('athleteBottomNav'); if(nav&&!$('navTraining')){let b=document.createElement('button');b.type='button';b.id='navTraining';b.className='nav-item';b.dataset.view='view-training';b.textContent='🎯 Training';nav.insertBefore(b,nav.lastElementChild);}
  if(nav&&!$('navMessages')){let b=document.createElement('button');b.type='button';b.id='navMessages';b.className='nav-item';b.dataset.view='view-messages';b.textContent='💬 Messages';nav.insertBefore(b,nav.lastElementChild);}
+ // Les onglets ajoutés dynamiquement doivent aussi recevoir le comportement de switchTab.
+ [ $('navTraining'), $('navMessages') ].filter(Boolean).forEach(b=>{
+   if(b.dataset.ruTabBound)return;
+   b.dataset.ruTabBound='1';
+   b.addEventListener('click',()=>{
+     const viewId=b.dataset.view;
+     document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===viewId));
+     document.querySelectorAll('.tab-view').forEach(x=>x.classList.toggle('active',x.id===viewId));
+     if(viewId==='view-training')loadAthlete().catch(e=>say('athletePrograms','Impossible de charger Training : '+e.message));
+     if(viewId==='view-messages')loadMessages().catch(e=>say('messagesMount','Impossible de charger les messages : '+e.message));
+     window.scrollTo({top:0,behavior:'smooth'});
+   });
+ });
  if(!$('ruAdvancedCoach')){let d=document.createElement('div');d.id='ruAdvancedCoach';d.innerHTML=
  '<div class="section"><div class="kicker">ROUNDUP TRAINING</div><h2>Programmes personnalisés</h2><form id="ruProgramForm" class="entry">'+
  '<label class="field-label">Élève</label><select id="ruProgramAthlete" class="ru-input" required><option value="">Choisir un élève</option></select>'+
@@ -122,9 +135,9 @@ function bind(){
  $('ruProgramForm')?.addEventListener('submit',saveProgram);$('ruAddExercise')?.addEventListener('click',addExercise);$('ruGoalForm')?.addEventListener('submit',saveGoal);
  $('ruCoachSessions')?.addEventListener('submit',saveFeedback);$('athletePrograms')?.addEventListener('submit',completeExercise);$('athleteGoals')?.addEventListener('submit',updateGoal);
  $('ruCoachOpenMessages')?.addEventListener('click',()=>{let cb=$('coachModeCheckbox');cb.checked=false;cb.dispatchEvent(new Event('change'));document.querySelector('[data-view="view-messages"]')?.click();});
- document.querySelectorAll('.nav-item').forEach(b=>{if(!b.dataset.ruAdvanced){b.dataset.ruAdvanced='1';b.addEventListener('click',()=>{if(b.dataset.view==='view-training')loadAthlete();if(b.dataset.view==='view-messages')loadMessages();});}});
+ // Les boutons ajoutés après le chargement principal sont reliés dans addUI().
  $('coachModeCheckbox')?.addEventListener('change',()=>{if($('coachModeCheckbox').checked)loadCoach();});
 }
-function start(){addUI();db=window.RoundUpCloud?.client;if(!db){setTimeout(start,250);return;}bind();db.auth.getSession().then(x=>{if(x.data.session){getUser().then(()=>{loadCoach();loadAthlete();loadMessages();subscribe();});}});db.auth.onAuthStateChange((_e,s)=>{if(s?.user){getUser().then(()=>{loadCoach();loadAthlete();loadMessages();subscribe();});}else if(chatChannel){db.removeChannel(chatChannel);chatChannel=null;}});}
+function start(){addUI();db=window.RoundUpCloud?.client;if(!db){setTimeout(start,250);return;}bind();db.auth.getSession().then(x=>{if(x.data.session){getUser().then(()=>{loadCoach().catch(e=>say('coachStatus','Erreur coach : '+e.message));loadAthlete().catch(e=>say('athletePrograms','Erreur Training : '+e.message));loadMessages().catch(e=>say('messagesMount','Erreur messagerie : '+e.message));subscribe();}).catch(e=>console.error('ROUNDUP auth:',e));}});db.auth.onAuthStateChange((_e,s)=>{if(s?.user){getUser().then(()=>{loadCoach().catch(e=>say('coachStatus','Erreur coach : '+e.message));loadAthlete().catch(e=>say('athletePrograms','Erreur Training : '+e.message));loadMessages().catch(e=>say('messagesMount','Erreur messagerie : '+e.message));subscribe();}).catch(e=>console.error('ROUNDUP auth:',e));}else if(chatChannel){db.removeChannel(chatChannel);chatChannel=null;}});}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();
