@@ -70,7 +70,7 @@
     const outgoing = (links || []).filter(x => x.status === 'pending' && x.requester_id === currentUser.id);
     const accepted = (links || []).filter(x => x.status === 'accepted');
     const friendIds = [...new Set(accepted.map(x => x.requester_id === currentUser.id ? x.addressee_id : x.requester_id))];
-    const lookupIds = [...new Set([...friendIds, ...incoming.map(x => x.requester_id)])];
+    const lookupIds = [...new Set([...friendIds, ...incoming.map(x => x.requester_id), ...outgoing.map(x => x.addressee_id)])];
     let profiles = [], sessions = [];
     if (lookupIds.length) {
       const p = await client.from('profiles').select('id,username,display_name,share_stats,points').in('id', lookupIds);
@@ -89,9 +89,15 @@
         const p = byId[r.requester_id] || {};
         return '<div class="entry" style="align-items:center;"><div><strong>' + esc(p.display_name || p.username || 'Sportif') +
           '</strong><div class="entry-sub">@' + esc(p.username || '') + ' veut devenir ton ami</div></div>' +
-          '<button class="btn-mini" data-cloud-accept="' + r.id + '">Accepter</button></div>';
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn-mini" data-cloud-accept="' + r.id + '">Accepter</button>' +
+          '<button class="btn-mini" data-cloud-decline="' + r.id + '">Refuser</button></div></div>';
       }).join('') || '<p class="entry-sub">Aucune demande reçue.</p>';
-      if (outgoing.length) req.innerHTML += '<p class="entry-sub">Demandes envoyées : ' + outgoing.length + '</p>';
+      if (outgoing.length) req.innerHTML += '<div class="entry-sub" style="margin-top:12px;">Demandes envoyées</div>' + outgoing.map(r => {
+        const p = byId[r.addressee_id] || {};
+        return '<div class="entry" style="align-items:center;"><div><strong>' + esc(p.display_name || p.username || 'Sportif') +
+          '</strong><div class="entry-sub">@' + esc(p.username || '') + ' · En attente</div></div>' +
+          '<button class="btn-mini" data-cloud-cancel="' + r.id + '">Annuler</button></div>';
+      }).join('');
     }
     const friendNode = $('cloudFriendsList');
     if (friendNode) {
@@ -106,12 +112,13 @@
         });
         friendNode.innerHTML = friendIds.map(id => {
           const p = byId[id] || {}, st = stats[id] || {minutes:0,count:0,intensity:0};
+          const relation = accepted.find(x => x.requester_id === id || x.addressee_id === id);
           return '<div class="entry" style="align-items:center;"><div style="min-width:0;"><div class="entry-title">' +
             esc(p.display_name || p.username || 'Sportif') + '</div><div class="entry-sub">@' + esc(p.username || '') +
             ' · ' + st.count + ' séance(s) · intensité moy. ' + (st.count ? (st.intensity/st.count).toFixed(1) : '0.0') +
             '/10</div></div><div style="text-align:right;"><strong style="color:var(--primary);">' + st.minutes +
             ' min</strong><div class="entry-sub">' + (p.share_stats ? 'Partage activé' : 'Partage désactivé') +
-            '</div></div></div>';
+            '</div><button type="button" class="btn-mini" data-cloud-remove="' + (relation?.id || '') + '">Retirer</button></div></div>';
         }).join('');
       }
     }
@@ -373,18 +380,57 @@
     const username = ($('cloudFriendUsername')?.value || '').trim().toLowerCase();
     if (!/^[a-z0-9_]{3,20}$/.test(username)) return say('Entre un pseudo ROUNDUP valide.',true);
     const {data:profile,error:findError} = await client.from('profiles').select('id,username').eq('username',username).maybeSingle();
-    if (findError || !profile) return say('Aucun compte trouvé avec ce pseudo.',true);
+    if (findError) return say('Recherche impossible : ' + findError.message,true);
+    if (!profile) return say('Aucun compte trouvé avec ce pseudo. Vérifie son orthographe.',true);
     if (profile.id === currentUser.id) return say('Tu ne peux pas t’ajouter toi-même.',true);
+
+    const {data:existing,error:relationError} = await client.from('friendships').select('id,requester_id,addressee_id,status')
+      .or('and(requester_id.eq.' + currentUser.id + ',addressee_id.eq.' + profile.id + '),and(requester_id.eq.' + profile.id + ',addressee_id.eq.' + currentUser.id + ')')
+      .maybeSingle();
+    if (relationError) return say('Vérification de la demande impossible : ' + relationError.message,true);
+    if (existing?.status === 'accepted') return say('Vous êtes déjà amis.',true);
+    if (existing?.status === 'pending' && existing.requester_id === currentUser.id) return say('Tu as déjà envoyé une demande à ce sportif.',true);
+    if (existing?.status === 'pending' && existing.addressee_id === currentUser.id) {
+      const accepted = await client.from('friendships').update({status:'accepted'}).eq('id',existing.id).eq('addressee_id',currentUser.id);
+      if (accepted.error) return say('Impossible d’accepter la demande reçue : ' + accepted.error.message,true);
+      $('cloudFriendUsername').value = '';
+      say('Cette personne t’avait déjà envoyé une demande : vous êtes maintenant amis !');
+      await loadFriends();
+      return;
+    }
+    if (existing?.status === 'declined') {
+      const removed = await client.from('friendships').delete().eq('id',existing.id);
+      if (removed.error) return say('Impossible de relancer la demande : ' + removed.error.message,true);
+    }
     const {error} = await client.from('friendships').insert({requester_id:currentUser.id,addressee_id:profile.id,status:'pending'});
-    if (error) return say(error.code === '23505' ? 'Demande déjà envoyée ou vous êtes déjà amis.' : error.message,true);
+    if (error) return say(error.code === '23505' ? 'Une demande existe déjà entre ces deux comptes.' : 'Envoi impossible : ' + error.message,true);
     $('cloudFriendUsername').value = '';
     say('Demande envoyée à @' + username + ' !');
     await loadFriends();
   }
   async function acceptRequest(id) {
-    const {error} = await client.from('friendships').update({status:'accepted'}).eq('id',id).eq('addressee_id',currentUser.id);
+    const {error} = await client.from('friendships').update({status:'accepted'}).eq('id',id).eq('addressee_id',currentUser.id).eq('status','pending');
     if (error) return say('Impossible d’accepter : ' + error.message,true);
-    say('Ami ajouté !');
+    say('Demande acceptée : vous êtes maintenant amis !');
+    await loadFriends();
+  }
+  async function declineRequest(id) {
+    const {error} = await client.from('friendships').update({status:'declined'}).eq('id',id).eq('addressee_id',currentUser.id).eq('status','pending');
+    if (error) return say('Impossible de refuser : ' + error.message,true);
+    say('Demande refusée.');
+    await loadFriends();
+  }
+  async function cancelRequest(id) {
+    const {error} = await client.from('friendships').delete().eq('id',id).eq('requester_id',currentUser.id).eq('status','pending');
+    if (error) return say('Impossible d’annuler la demande : ' + error.message,true);
+    say('Demande annulée.');
+    await loadFriends();
+  }
+  async function removeFriend(id) {
+    if (!id || !confirm('Retirer cette personne de tes amis ?')) return;
+    const {error} = await client.from('friendships').delete().eq('id',id);
+    if (error) return say('Impossible de retirer cet ami : ' + error.message,true);
+    say('Ami retiré.');
     await loadFriends();
   }
   async function sharingChanged() {
@@ -413,7 +459,15 @@
   $('cloudAddFriendBtn')?.addEventListener('click',addFriend);
   $('cloudShareStats')?.addEventListener('change',sharingChanged);
   $('cloudSignOutBtn')?.addEventListener('click',signOut);
-  $('cloudRequestsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-cloud-accept]');if(b)acceptRequest(b.dataset.cloudAccept);});
+  $('cloudRequestsList')?.addEventListener('click',e=>{
+    const accept=e.target.closest('[data-cloud-accept]');
+    const decline=e.target.closest('[data-cloud-decline]');
+    const cancel=e.target.closest('[data-cloud-cancel]');
+    if(accept)acceptRequest(accept.dataset.cloudAccept);
+    else if(decline)declineRequest(decline.dataset.cloudDecline);
+    else if(cancel)cancelRequest(cancel.dataset.cloudCancel);
+  });
+  $('cloudFriendsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-cloud-remove]');if(b)removeFriend(b.dataset.cloudRemove);});
   $('coachInviteBtn')?.addEventListener('click',inviteCoachStudent);
   $('coachRequestsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-coach-link]');if(b)answerCoachRequest(b.dataset.coachLink,b.dataset.coachAnswer);});
   $('coachStudentsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-coach-remove]');if(b && confirm('Retirer cet élève de ton suivi ?'))removeCoachStudent(b.dataset.coachRemove);});
