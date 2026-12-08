@@ -114,9 +114,99 @@
       }
     }
   }
+
+  async function loadCoachData() {
+    if (!currentUser) return;
+    const { data: links, error } = await client.from('coach_links')
+      .select('id,coach_id,athlete_id,status,created_at')
+      .or('coach_id.eq.' + currentUser.id + ',athlete_id.eq.' + currentUser.id);
+    if (error) { say('Erreur suivi coach : ' + error.message, true); return; }
+    const incoming = (links || []).filter(x => x.athlete_id === currentUser.id && x.status === 'pending');
+    const outgoing = (links || []).filter(x => x.coach_id === currentUser.id && x.status === 'pending');
+    const accepted = (links || []).filter(x => x.coach_id === currentUser.id && x.status === 'accepted');
+    const relatedIds = [...new Set((links || []).map(x => x.coach_id === currentUser.id ? x.athlete_id : x.coach_id))];
+    let profiles = [], sessions = [];
+    if (relatedIds.length) {
+      const p = await client.from('profiles').select('id,username,display_name,points').in('id', relatedIds);
+      if (p.error) { say('Erreur profils coach : ' + p.error.message, true); return; }
+      profiles = p.data || [];
+    }
+    const athleteIds = accepted.map(x => x.athlete_id);
+    if (athleteIds.length) {
+      const s = await client.from('sessions').select('user_id,sport,session_type,session_date,duration,intensity,notes')
+        .in('user_id', athleteIds).order('session_date', {ascending:false});
+      if (s.error) { say('Erreur séances des élèves : ' + s.error.message, true); return; }
+      sessions = s.data || [];
+    }
+    const byId = Object.fromEntries(profiles.map(p => [p.id,p]));
+    const req = $('coachRequestsList');
+    if (req) req.innerHTML = incoming.map(link => {
+      const p = byId[link.coach_id] || {};
+      return '<div class="entry" style="align-items:center;"><div><strong>' +
+        esc(p.display_name || p.username || 'Coach') + '</strong><div class="entry-sub">@' + esc(p.username || '') +
+        ' souhaite suivre tes progrès</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+        '<button class="btn-mini" data-coach-answer="accepted" data-coach-link="' + link.id + '">Accepter</button>' +
+        '<button class="btn-mini" data-coach-answer="declined" data-coach-link="' + link.id + '">Refuser</button></div></div>';
+    }).join('') || '<p class="entry-sub">Aucune demande de coach reçue.</p>';
+    const out = $('coachOutgoingList');
+    if (out) out.innerHTML = outgoing.map(link => {
+      const p = byId[link.athlete_id] || {};
+      return '<div class="entry"><div><strong>' + esc(p.display_name || p.username || 'Sportif') +
+        '</strong><div class="entry-sub">@' + esc(p.username || '') + ' · En attente de réponse</div></div></div>';
+    }).join('') || '<p class="entry-sub">Aucune demande envoyée en attente.</p>';
+    const students = $('coachStudentsList');
+    if ($('friendsCount')) $('friendsCount').textContent = accepted.length;
+    if (students) {
+      const grouped = {};
+      sessions.forEach(s => { (grouped[s.user_id] ||= []).push(s); });
+      students.innerHTML = accepted.map(link => {
+        const p = byId[link.athlete_id] || {}, list = grouped[link.athlete_id] || [];
+        const minutes = list.reduce((sum,s) => sum + (Number(s.duration) || 0), 0);
+        const avg = list.length ? (list.reduce((sum,s) => sum + (Number(s.intensity) || 0),0) / list.length).toFixed(1) : '0.0';
+        const last = list[0];
+        return '<div class="entry" style="flex-direction:column;"><div style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+          '<div class="entry-title">👤 ' + esc(p.display_name || p.username || 'Élève') + '</div>' +
+          '<button class="btn-delete" data-coach-remove="' + link.id + '">Retirer</button></div>' +
+          '<div class="entry-sub">@' + esc(p.username || '') + '</div><div class="entry-sub">' + list.length +
+          ' séance(s) · ' + minutes + ' min · Intensité moy. ' + avg + '/10</div>' +
+          (last ? '<div class="entry-note">Dernière séance : ' + esc(last.sport) + ' · ' + esc(last.session_type) +
+            ' (' + last.duration + ' min) le ' + esc(last.session_date) + '</div>' :
+            '<div class="entry-sub">Aucune séance enregistrée pour le moment.</div>') + '</div>';
+      }).join('') || '<p class="entry-sub">Aucun élève suivi. Envoie une demande avec son pseudo ROUNDUP.</p>';
+    }
+  }
+
+  async function inviteCoachStudent() {
+    if (!currentUser) return say('Connecte-toi d’abord à ROUNDUP Cloud.', true);
+    const username = ($('coachStudentUsername')?.value || '').trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) return say('Entre un pseudo ROUNDUP valide.', true);
+    const {data:profile,error:findError} = await client.from('profiles').select('id,username').eq('username',username).maybeSingle();
+    if (findError || !profile) return say('Aucun compte trouvé avec ce pseudo.',true);
+    if (profile.id === currentUser.id) return say('Tu ne peux pas te suivre toi-même.',true);
+    const {error} = await client.from('coach_links').insert({coach_id:currentUser.id,athlete_id:profile.id,status:'pending'});
+    if (error) return say(error.code === '23505' ? 'Une demande existe déjà pour cet élève.' : error.message,true);
+    $('coachStudentUsername').value = '';
+    say('Demande de suivi envoyée à @' + username + ' !');
+    await loadCoachData();
+  }
+
+  async function answerCoachRequest(id, status) {
+    const {error} = await client.from('coach_links').update({status}).eq('id',id).eq('athlete_id',currentUser.id);
+    if (error) return say('Impossible de répondre : ' + error.message,true);
+    say(status === 'accepted' ? 'Coach accepté : ton suivi est maintenant partagé.' : 'Demande refusée.');
+    await loadCoachData();
+  }
+
+  async function removeCoachStudent(id) {
+    const {error} = await client.from('coach_links').delete().eq('id',id).eq('coach_id',currentUser.id);
+    if (error) return say('Impossible de retirer cet élève : ' + error.message,true);
+    say('Élève retiré de ton suivi.');
+    await loadCoachData();
+  }
+
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(loadFriends, 300);
+    refreshTimer = setTimeout(() => { loadFriends(); loadCoachData(); }, 300);
   }
   function subscribe() {
     if (channel) client.removeChannel(channel);
@@ -124,6 +214,7 @@
       .on('postgres_changes', {event:'*',schema:'public',table:'sessions'}, scheduleRefresh)
       .on('postgres_changes', {event:'*',schema:'public',table:'friendships'}, scheduleRefresh)
       .on('postgres_changes', {event:'*',schema:'public',table:'profiles'}, scheduleRefresh)
+      .on('postgres_changes', {event:'*',schema:'public',table:'coach_links'}, scheduleRefresh)
       .subscribe();
   }
   async function connect(session) {
@@ -152,6 +243,7 @@
     } catch (e) { say('Compte connecté, synchronisation impossible : ' + e.message, true); }
     subscribe();
     await loadFriends();
+    await loadCoachData();
   }
   async function signUp() {
     const email = $('cloudEmail')?.value.trim();
@@ -207,13 +299,16 @@
     say('Compte cloud déconnecté.');
   }
 
-  window.RoundUpCloud = {client,syncSessions,deleteSession,loadFriends};
+  window.RoundUpCloud = {client,syncSessions,deleteSession,loadFriends,loadCoachData};
   $('cloudSignUpBtn')?.addEventListener('click',signUp);
   $('cloudSignInBtn')?.addEventListener('click',signIn);
   $('cloudAddFriendBtn')?.addEventListener('click',addFriend);
   $('cloudShareStats')?.addEventListener('change',sharingChanged);
   $('cloudSignOutBtn')?.addEventListener('click',signOut);
   $('cloudRequestsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-cloud-accept]');if(b)acceptRequest(b.dataset.cloudAccept);});
+  $('coachInviteBtn')?.addEventListener('click',inviteCoachStudent);
+  $('coachRequestsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-coach-link]');if(b)answerCoachRequest(b.dataset.coachLink,b.dataset.coachAnswer);});
+  $('coachStudentsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-coach-remove]');if(b && confirm('Retirer cet élève de ton suivi ?'))removeCoachStudent(b.dataset.coachRemove);});
   client.auth.getSession().then(({data})=>connect(data.session));
   client.auth.onAuthStateChange((_event,session)=>{if(session?.user?.id!==currentUser?.id)connect(session);});
 })();
