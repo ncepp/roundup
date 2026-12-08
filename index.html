@@ -190,7 +190,9 @@
           <option value="Natation">Natation</option>
           <option value="Fitness">Fitness</option>
           <option value="Vélo">Vélo</option>
+          <option value="Autre">Autre</option>
         </select>
+        <input type="text" id="authSportOther" placeholder="Précise ta discipline sportive" style="display:none;margin-top:8px;" maxlength="50" />
 
         <label class="field-label">Objectif hebdomadaire (minutes)</label>
         <input type="number" id="authGoal" value="240" min="30" max="2000" />
@@ -264,7 +266,9 @@
             <button type="button" class="pill-btn" data-val="Natation">Natation</button>
             <button type="button" class="pill-btn" data-val="Fitness">Fitness</button>
             <button type="button" class="pill-btn" data-val="Vélo">Vélo</button>
+            <button type="button" class="pill-btn" data-val="Autre">Autre</button>
           </div>
+          <input type="text" id="sessionSportOther" placeholder="Précise ta discipline sportive" style="display:none;margin-top:8px;" maxlength="50" />
 
           <label class="field-label">Type de séance</label>
           <div class="pills" id="typePills">
@@ -272,7 +276,9 @@
             <button type="button" class="pill-btn" data-val="Cardio">Cardio</button>
             <button type="button" class="pill-btn" data-val="Force">Force</button>
             <button type="button" class="pill-btn" data-val="Récupération">Récupération</button>
+            <button type="button" class="pill-btn" data-val="Autre">Autre</button>
           </div>
+          <input type="text" id="sessionTypeOther" placeholder="Précise le type de séance" style="display:none;margin-top:8px;" maxlength="50" />
 
           <label class="field-label">Date</label>
           <input type="date" id="sessionDate" />
@@ -368,7 +374,9 @@
             <option value="Natation">Natation</option>
             <option value="Fitness">Fitness</option>
             <option value="Vélo">Vélo</option>
+            <option value="Autre">Autre</option>
           </select>
+          <input type="text" id="editProfSportOther" placeholder="Précise ta discipline sportive" style="display:none;margin-top:8px;" maxlength="50" />
 
           <label class="field-label">Modifier l’objectif hebdomadaire (minutes)</label>
           <input type="number" id="editProfGoal" min="30" max="2000" />
@@ -477,7 +485,9 @@
     document.getElementById('authSubmitBtn').addEventListener('click', async () => {
       const name = document.getElementById('authName').value;
       const password = document.getElementById('authPassword').value;
-      const sportPrincipal = document.getElementById('authSport').value;
+      const authSportChoice = document.getElementById('authSport').value;
+      const sportPrincipal = authSportChoice === 'Autre' ? document.getElementById('authSportOther').value.trim() : authSportChoice;
+      if (authMode === 'register' && !sportPrincipal) { authError.textContent = 'Précise ta discipline sportive.'; return; }
       const weeklyGoal = parseInt(document.getElementById('authGoal').value, 10) || 240;
       authError.textContent = '';
 
@@ -557,6 +567,21 @@
     bindPills('sportPills');
     bindPills('typePills');
 
+    function bindOtherField(selectId, inputId) {
+      const select = document.getElementById(selectId), input = document.getElementById(inputId);
+      const update = () => { input.style.display = select.value === 'Autre' ? 'block' : 'none'; };
+      select.addEventListener('change', update); update();
+    }
+    function bindOtherPillField(groupId, inputId) {
+      const group = document.getElementById(groupId), input = document.getElementById(inputId);
+      const update = () => { input.style.display = group.querySelector('.pill-btn.active')?.dataset.val === 'Autre' ? 'block' : 'none'; };
+      group.addEventListener('click', event => { if (event.target.closest('.pill-btn')) update(); }); update();
+    }
+    bindOtherField('authSport', 'authSportOther');
+    bindOtherField('editProfSport', 'editProfSportOther');
+    bindOtherPillField('sportPills', 'sessionSportOther');
+    bindOtherPillField('typePills', 'sessionTypeOther');
+
     const slider = document.getElementById('sessionIntensity');
     slider.addEventListener('input', () => {
       document.getElementById('intensityDisplay').textContent = slider.value + '/10';
@@ -566,13 +591,14 @@
       const sessions = getSessions();
       const newSession = {
         id: 'sess_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
-        sport: document.querySelector('#sportPills .pill-btn.active').dataset.val,
-        type: document.querySelector('#typePills .pill-btn.active').dataset.val,
+        sport: document.querySelector('#sportPills .pill-btn.active').dataset.val === 'Autre' ? document.getElementById('sessionSportOther').value.trim() : document.querySelector('#sportPills .pill-btn.active').dataset.val,
+        type: document.querySelector('#typePills .pill-btn.active').dataset.val === 'Autre' ? document.getElementById('sessionTypeOther').value.trim() : document.querySelector('#typePills .pill-btn.active').dataset.val,
         date: document.getElementById('sessionDate').value || new Date().toISOString().slice(0, 10),
         duration: parseInt(document.getElementById('sessionDuration').value, 10) || 30,
         intensity: parseInt(document.getElementById('sessionIntensity').value, 10),
         notes: document.getElementById('sessionNotes').value.trim()
       };
+      if (!newSession.sport || !newSession.type) { alert('Précise ta discipline sportive et/ou ton type de séance.'); return; }
       sessions.unshift(newSession);
       saveSessions(sessions);
       if (window.RoundUpCloud) {
@@ -595,7 +621,9 @@
     };
 
     document.getElementById('saveProfBtn').addEventListener('click', () => {
-      const sportPrincipal = document.getElementById('editProfSport').value;
+      const sportChoice = document.getElementById('editProfSport').value;
+      const sportPrincipal = sportChoice === 'Autre' ? document.getElementById('editProfSportOther').value.trim() : sportChoice;
+      if (!sportPrincipal) { alert('Précise ta discipline sportive.'); return; }
       const weeklyGoal = parseInt(document.getElementById('editProfGoal').value, 10) || 240;
       RoundUpAuth.updateProfile({ sportPrincipal, weeklyGoal });
       renderAll();
@@ -664,7 +692,11 @@
       document.getElementById('profPoints').textContent = (updatedUser.points || 0) + ' pts';
       document.getElementById('profSport').textContent = updatedUser.sportPrincipal || 'Boxe';
       document.getElementById('profGoal').textContent = (updatedUser.weeklyGoal || 240) + ' min';
-      document.getElementById('editProfSport').value = updatedUser.sportPrincipal || 'Boxe';
+      const knownSports = ['Boxe', 'Musculation', 'Course à pied', 'Natation', 'Fitness', 'Vélo'];
+      const profileSport = updatedUser.sportPrincipal || 'Boxe';
+      document.getElementById('editProfSport').value = knownSports.includes(profileSport) ? profileSport : 'Autre';
+      document.getElementById('editProfSportOther').value = knownSports.includes(profileSport) ? '' : profileSport;
+      document.getElementById('editProfSportOther').style.display = knownSports.includes(profileSport) ? 'none' : 'block';
       document.getElementById('editProfGoal').value = updatedUser.weeklyGoal || 240;
 
       const totalMins = sessions.reduce((a, s) => a + (Number(s.duration) || 0), 0);
