@@ -6,11 +6,12 @@
   let currentUser = null;
   let channel = null;
   let refreshTimer = null;
+  let refreshInterval = null;
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   function say(message, error = false) {
-    ['cloudStatus','coachStatus'].forEach(id => {
+    ['cloudStatus','coachStatus','friendStatus'].forEach(id => {
       const el = $(id);
       if (el) { el.textContent = message; el.style.color = error ? 'var(--danger)' : 'var(--primary)'; }
     });
@@ -61,14 +62,19 @@
 
   async function loadFriends() {
     if (!currentUser) return;
-    const { data: links, error } = await client.from('friendships')
-      .select('id,requester_id,addressee_id,status')
-      .or('requester_id.eq.' + currentUser.id + ',addressee_id.eq.' + currentUser.id);
-    if (error) { say('Erreur amis : ' + error.message, true); return; }
+    const [sentResult, receivedResult] = await Promise.all([
+      client.from('friendships').select('id,requester_id,addressee_id,status').eq('requester_id', currentUser.id),
+      client.from('friendships').select('id,requester_id,addressee_id,status').eq('addressee_id', currentUser.id)
+    ]);
+    if (sentResult.error || receivedResult.error) {
+      say('Erreur de chargement des demandes : ' + (sentResult.error || receivedResult.error).message, true);
+      return;
+    }
+    const links = [...(sentResult.data || []), ...(receivedResult.data || [])];
 
-    const incoming = (links || []).filter(x => x.status === 'pending' && x.addressee_id === currentUser.id);
-    const outgoing = (links || []).filter(x => x.status === 'pending' && x.requester_id === currentUser.id);
-    const accepted = (links || []).filter(x => x.status === 'accepted');
+    const incoming = links.filter(x => x.status === 'pending' && x.addressee_id === currentUser.id);
+    const outgoing = links.filter(x => x.status === 'pending' && x.requester_id === currentUser.id);
+    const accepted = links.filter(x => x.status === 'accepted');
     const friendIds = [...new Set(accepted.map(x => x.requester_id === currentUser.id ? x.addressee_id : x.requester_id))];
     const lookupIds = [...new Set([...friendIds, ...incoming.map(x => x.requester_id), ...outgoing.map(x => x.addressee_id)])];
     let profiles = [], sessions = [];
@@ -314,6 +320,7 @@
   }
   function subscribe() {
     if (channel) client.removeChannel(channel);
+    if (refreshInterval) clearInterval(refreshInterval);
     channel = client.channel('roundup-live-' + currentUser.id)
       .on('postgres_changes', {event:'*',schema:'public',table:'sessions'}, scheduleRefresh)
       .on('postgres_changes', {event:'*',schema:'public',table:'friendships'}, scheduleRefresh)
@@ -322,13 +329,27 @@
       .on('postgres_changes', {event:'*',schema:'public',table:'activity_posts'}, scheduleRefresh)
       .on('postgres_changes', {event:'*',schema:'public',table:'activity_likes'}, scheduleRefresh)
       .on('postgres_changes', {event:'*',schema:'public',table:'activity_comments'}, scheduleRefresh)
-      .subscribe();
+      .subscribe((status, err) => {
+        if (status === 'SUBSCRIBED') say('Compte cloud connecté · demandes synchronisées en direct.');
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          say('Temps réel indisponible : actualisation automatique activée.', true);
+        }
+      });
+    // Filet de sécurité : actualise les demandes même si le temps réel du navigateur est bloqué.
+    refreshInterval = setInterval(() => {
+      if (currentUser && !document.hidden) {
+        loadFriends();
+        loadCoachData();
+      }
+    }, 12000);
   }
   async function connect(session) {
     currentUser = session?.user || null;
     toggleAuth(!!currentUser);
     if (!currentUser) {
       if (channel) client.removeChannel(channel);
+      if (refreshInterval) clearInterval(refreshInterval);
+      refreshInterval = null;
       channel = null;
       ['activityFeed','coachActivityFeed'].forEach(id => { if ($(id)) $(id).innerHTML = '<p class="entry-sub">Connecte ton compte ROUNDUP Cloud pour accéder au fil communautaire.</p>'; });
       say('Connecte ton compte ROUNDUP Cloud pour activer les amis en direct.');
@@ -446,6 +467,8 @@
     await client.auth.signOut();
     currentUser = null;
     if (channel) client.removeChannel(channel);
+    if (refreshInterval) clearInterval(refreshInterval);
+    refreshInterval = null;
     channel = null;
     toggleAuth(false);
     say('Compte cloud déconnecté.');
