@@ -17,23 +17,31 @@ const RoundUpChallenges = {
   },
 
   setSelectedTier(tierId) {
+    const exists = CHALLENGE_TIERS.some(tier => tier.id === tierId);
+    if (!exists) return false;
     localStorage.setItem('roundup_challenge_tier', tierId);
+    return true;
+  },
+
+  // Formate une date locale sans conversion UTC (qui peut décaler le lundi au dimanche).
+  toLocalISO(date) {
+    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
   },
 
   getCurrentWeekKey() {
     const d = new Date();
     const day = d.getDay();
-    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-    d.setDate(diff);
-    return d.toISOString().slice(0, 10);
+    d.setDate(d.getDate() - day + (day === 0 ? -6 : 1));
+    return this.toLocalISO(d);
   },
 
   evaluateWeeklyChallenge(sessions) {
     const tier = this.getSelectedTier();
     const weekKey = this.getCurrentWeekKey();
-    const weekMins = sessions
-      .filter(s => s.date >= weekKey)
-      .reduce((acc, s) => acc + (Number(s.duration) || 0), 0);
+    const todayKey = this.toLocalISO(new Date());
+    const weekMins = (Array.isArray(sessions) ? sessions : [])
+      .filter(s => typeof s.date === 'string' && s.date >= weekKey && s.date <= todayKey)
+      .reduce((acc, s) => acc + Math.max(0, Number(s.duration) || 0), 0);
 
     const completed = weekMins >= tier.minutes;
     let totalPoints = null;
@@ -52,12 +60,12 @@ const RoundUpChallenges = {
   },
 
   getStreak(sessions) {
-    if (!sessions.length) return 0;
-    const weeks = new Set(sessions.map(s => {
+    if (!Array.isArray(sessions) || !sessions.length) return 0;
+    const weeks = new Set(sessions.filter(s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s.date || '')).map(s => {
       const d = new Date(s.date + 'T12:00:00');
       const day = d.getDay();
       d.setDate(d.getDate() - day + (day === 0 ? -6 : 1));
-      return d.toISOString().slice(0, 10);
+      return this.toLocalISO(d);
     }));
 
     let streak = 0;
@@ -65,7 +73,7 @@ const RoundUpChallenges = {
     const day = cursor.getDay();
     cursor.setDate(cursor.getDate() - day + (day === 0 ? -6 : 1));
 
-    while (weeks.has(cursor.toISOString().slice(0, 10))) {
+    while (weeks.has(this.toLocalISO(cursor))) {
       streak++;
       cursor.setDate(cursor.getDate() - 7);
     }
