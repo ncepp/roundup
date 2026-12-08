@@ -1,0 +1,198 @@
+/* ROUNDUP Cloud: auth Supabase, invitations et statistiques temps reel. */
+(function () {
+  const SUPABASE_URL = 'https://fkqmzwlqwdnpcrbkhigb.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_q88L20KsCuqvrJN8hkzC3Q_gnbKbiNG';
+  const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+  let currentUser = null;
+  let channel = null;
+  let refreshTimer = null;
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  function say(message, error = false) {
+    const el = $('cloudStatus');
+    if (el) { el.textContent = message; el.style.color = error ? 'var(--danger)' : 'var(--primary)'; }
+  }
+  function toggleAuth(connected) {
+    if ($('cloudAuthForm')) $('cloudAuthForm').style.display = connected ? 'none' : 'block';
+    if ($('cloudAccountInfo')) $('cloudAccountInfo').style.display = connected ? 'block' : 'none';
+  }
+  function localSessions() {
+    try { return JSON.parse(localStorage.getItem(window.RoundUpAuth.getUserSessionsKey()) || '[]'); }
+    catch (_) { return []; }
+  }
+  async function syncSessions(list) {
+    if (!currentUser) return;
+    const rows = (list || []).map(s => ({
+      user_id: currentUser.id, local_id: String(s.id),
+      sport: String(s.sport || 'Autre'), session_type: String(s.type || 'Entrainement'),
+      session_date: s.date || new Date().toISOString().slice(0,10),
+      duration: Math.max(0, Number(s.duration) || 0),
+      intensity: Math.max(0, Math.min(10, Number(s.intensity) || 0)),
+      notes: String(s.notes || '').slice(0,1000)
+    }));
+    if (!rows.length) return;
+    const { error } = await client.from('sessions').upsert(rows, { onConflict: 'user_id,local_id' });
+    if (error) throw error;
+  }
+  async function deleteSession(localId) {
+    if (!currentUser) return;
+    const { error } = await client.from('sessions').delete()
+      .eq('user_id', currentUser.id).eq('local_id', String(localId));
+    if (error) throw error;
+  }
+
+  async function loadFriends() {
+    if (!currentUser) return;
+    const { data: links, error } = await client.from('friendships')
+      .select('id,requester_id,addressee_id,status')
+      .or('requester_id.eq.' + currentUser.id + ',addressee_id.eq.' + currentUser.id);
+    if (error) { say('Erreur amis : ' + error.message, true); return; }
+
+    const incoming = (links || []).filter(x => x.status === 'pending' && x.addressee_id === currentUser.id);
+    const outgoing = (links || []).filter(x => x.status === 'pending' && x.requester_id === currentUser.id);
+    const accepted = (links || []).filter(x => x.status === 'accepted');
+    const friendIds = [...new Set(accepted.map(x => x.requester_id === currentUser.id ? x.addressee_id : x.requester_id))];
+    const lookupIds = [...new Set([...friendIds, ...incoming.map(x => x.requester_id)])];
+    let profiles = [], sessions = [];
+    if (lookupIds.length) {
+      const p = await client.from('profiles').select('id,username,display_name,share_stats,points').in('id', lookupIds);
+      if (p.error) { say('Erreur profils : ' + p.error.message, true); return; }
+      profiles = p.data || [];
+    }
+    if (friendIds.length) {
+      const s = await client.from('sessions').select('user_id,sport,session_date,duration,intensity').in('user_id', friendIds);
+      if (s.error) { say('Erreur statistiques : ' + s.error.message, true); return; }
+      sessions = s.data || [];
+    }
+    const byId = Object.fromEntries(profiles.map(p => [p.id,p]));
+    const req = $('cloudRequestsList');
+    if (req) {
+      req.innerHTML = incoming.map(r => {
+        const p = byId[r.requester_id] || {};
+        return '<div class="entry" style="align-items:center;"><div><strong>' + esc(p.display_name || p.username || 'Sportif') +
+          '</strong><div class="entry-sub">@' + esc(p.username || '') + ' veut devenir ton ami</div></div>' +
+          '<button class="btn-mini" data-cloud-accept="' + r.id + '">Accepter</button></div>';
+      }).join('') || '<p class="entry-sub">Aucune demande reçue.</p>';
+      if (outgoing.length) req.innerHTML += '<p class="entry-sub">Demandes envoyées : ' + outgoing.length + '</p>';
+    }
+    const friendNode = $('cloudFriendsList');
+    if (friendNode) {
+      if (!friendIds.length) friendNode.innerHTML = '<p class="entry-sub">Aucun ami connecté pour le moment. Ajoute un ami avec son pseudo ROUNDUP.</p>';
+      else {
+        const stats = {};
+        sessions.forEach(s => {
+          if (!stats[s.user_id]) stats[s.user_id] = {minutes:0,count:0,intensity:0};
+          stats[s.user_id].minutes += Number(s.duration) || 0;
+          stats[s.user_id].count++;
+          stats[s.user_id].intensity += Number(s.intensity) || 0;
+        });
+        friendNode.innerHTML = friendIds.map(id => {
+          const p = byId[id] || {}, st = stats[id] || {minutes:0,count:0,intensity:0};
+          return '<div class="entry" style="align-items:center;"><div style="min-width:0;"><div class="entry-title">' +
+            esc(p.display_name || p.username || 'Sportif') + '</div><div class="entry-sub">@' + esc(p.username || '') +
+            ' · ' + st.count + ' séance(s) · intensité moy. ' + (st.count ? (st.intensity/st.count).toFixed(1) : '0.0') +
+            '/10</div></div><div style="text-align:right;"><strong style="color:var(--primary);">' + st.minutes +
+            ' min</strong><div class="entry-sub">' + (p.share_stats ? 'Partage activé' : 'Partage désactivé') +
+            '</div></div></div>';
+        }).join('');
+      }
+    }
+  }
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(loadFriends, 300);
+  }
+  function subscribe() {
+    if (channel) client.removeChannel(channel);
+    channel = client.channel('roundup-live-' + currentUser.id)
+      .on('postgres_changes', {event:'*',schema:'public',table:'sessions'}, scheduleRefresh)
+      .on('postgres_changes', {event:'*',schema:'public',table:'friendships'}, scheduleRefresh)
+      .subscribe();
+  }
+  async function connect(session) {
+    currentUser = session?.user || null;
+    toggleAuth(!!currentUser);
+    if (!currentUser) {
+      if (channel) client.removeChannel(channel);
+      channel = null;
+      say('Connecte ton compte ROUNDUP Cloud pour activer les amis en direct.');
+      return;
+    }
+    const { data: profile, error } = await client.from('profiles')
+      .select('username,share_stats').eq('id', currentUser.id).maybeSingle();
+    if (error) say('Connecté, mais profil introuvable : ' + error.message, true);
+    else {
+      if ($('cloudConnectedAs')) $('cloudConnectedAs').textContent = '@' + (profile?.username || 'ROUNDUP');
+      if ($('cloudShareStats')) $('cloudShareStats').checked = profile?.share_stats !== false;
+      say('Compte cloud connecté · synchronisation activée.');
+    }
+    try { if (window.RoundUpAuth?.getCurrentUser) await syncSessions(localSessions()); }
+    catch (e) { say('Compte connecté, synchronisation impossible : ' + e.message, true); }
+    subscribe();
+    await loadFriends();
+  }
+  async function signUp() {
+    const email = $('cloudEmail')?.value.trim();
+    const password = $('cloudPassword')?.value || '';
+    const username = ($('cloudUsername')?.value || '').trim().toLowerCase();
+    const displayName = window.RoundUpAuth?.getCurrentUser()?.name || username;
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) return say('Pseudo : 3 à 20 caractères, lettres sans accent, chiffres ou _.', true);
+    if (!email || password.length < 8) return say('Entre un e-mail valide et un mot de passe de 8 caractères minimum.', true);
+    say('Création du compte…');
+    const {data,error} = await client.auth.signUp({email,password,options:{data:{username,display_name:displayName}}});
+    if (error) return say(error.message,true);
+    if (data.session) await connect(data.session);
+    else say('Compte créé ! Confirme ton adresse e-mail, puis connecte-toi ici.');
+  }
+  async function signIn() {
+    const email = $('cloudEmail')?.value.trim(), password = $('cloudPassword')?.value || '';
+    if (!email || !password) return say('Entre ton e-mail et ton mot de passe.',true);
+    say('Connexion…');
+    const {data,error} = await client.auth.signInWithPassword({email,password});
+    if (error) return say(error.message,true);
+    await connect(data.session);
+  }
+  async function addFriend() {
+    if (!currentUser) return say('Connecte-toi d’abord à ROUNDUP Cloud.',true);
+    const username = ($('cloudFriendUsername')?.value || '').trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) return say('Entre un pseudo ROUNDUP valide.',true);
+    const {data:profile,error:findError} = await client.from('profiles').select('id,username').eq('username',username).maybeSingle();
+    if (findError || !profile) return say('Aucun compte trouvé avec ce pseudo.',true);
+    if (profile.id === currentUser.id) return say('Tu ne peux pas t’ajouter toi-même.',true);
+    const {error} = await client.from('friendships').insert({requester_id:currentUser.id,addressee_id:profile.id,status:'pending'});
+    if (error) return say(error.code === '23505' ? 'Demande déjà envoyée ou vous êtes déjà amis.' : error.message,true);
+    $('cloudFriendUsername').value = '';
+    say('Demande envoyée à @' + username + ' !');
+    await loadFriends();
+  }
+  async function acceptRequest(id) {
+    const {error} = await client.from('friendships').update({status:'accepted'}).eq('id',id).eq('addressee_id',currentUser.id);
+    if (error) return say('Impossible d’accepter : ' + error.message,true);
+    say('Ami ajouté !');
+    await loadFriends();
+  }
+  async function sharingChanged() {
+    const {error} = await client.from('profiles').update({share_stats:!!$('cloudShareStats').checked}).eq('id',currentUser.id);
+    if (error) say(error.message,true);
+    else { say('Préférence de partage mise à jour.'); await loadFriends(); }
+  }
+  async function signOut() {
+    await client.auth.signOut();
+    currentUser = null;
+    if (channel) client.removeChannel(channel);
+    channel = null;
+    toggleAuth(false);
+    say('Compte cloud déconnecté.');
+  }
+
+  window.RoundUpCloud = {client,syncSessions,deleteSession,loadFriends};
+  $('cloudSignUpBtn')?.addEventListener('click',signUp);
+  $('cloudSignInBtn')?.addEventListener('click',signIn);
+  $('cloudAddFriendBtn')?.addEventListener('click',addFriend);
+  $('cloudShareStats')?.addEventListener('change',sharingChanged);
+  $('cloudSignOutBtn')?.addEventListener('click',signOut);
+  $('cloudRequestsList')?.addEventListener('click',e=>{const b=e.target.closest('[data-cloud-accept]');if(b)acceptRequest(b.dataset.cloudAccept);});
+  client.auth.getSession().then(({data})=>connect(data.session));
+  client.auth.onAuthStateChange((_event,session)=>{if(session?.user?.id!==currentUser?.id)connect(session);});
+})();
