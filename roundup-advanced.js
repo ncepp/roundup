@@ -138,6 +138,39 @@ function bind(){
  // Les boutons ajoutés après le chargement principal sont reliés dans addUI().
  $('coachModeCheckbox')?.addEventListener('change',()=>{if($('coachModeCheckbox').checked)loadCoach();});
 }
-function start(){addUI();db=window.RoundUpCloud?.client;if(!db){setTimeout(start,250);return;}bind();db.auth.getSession().then(x=>{if(x.data.session){getUser().then(()=>{loadCoach().catch(e=>say('coachStatus','Erreur coach : '+e.message));loadAthlete().catch(e=>say('athletePrograms','Erreur Training : '+e.message));loadMessages().catch(e=>say('messagesMount','Erreur messagerie : '+e.message));subscribe();}).catch(e=>console.error('ROUNDUP auth:',e));}});db.auth.onAuthStateChange((_e,s)=>{if(s?.user){getUser().then(()=>{loadCoach().catch(e=>say('coachStatus','Erreur coach : '+e.message));loadAthlete().catch(e=>say('athletePrograms','Erreur Training : '+e.message));loadMessages().catch(e=>say('messagesMount','Erreur messagerie : '+e.message));subscribe();}).catch(e=>console.error('ROUNDUP auth:',e));}else if(chatChannel){db.removeChannel(chatChannel);chatChannel=null;}});}
+let activeUserId=null,sessionRevision=0;
+function handleSession(session){
+ const nextUser=session?.user||null,nextId=nextUser?.id||null;
+ if(nextId===activeUserId&&(nextId===null||user?.id===nextId))return;
+ activeUserId=nextId;
+ const revision=++sessionRevision;
+ user=nextUser;
+ if(!user){
+  if(chatChannel){db.removeChannel(chatChannel);chatChannel=null;}
+  activeChat=null;
+  return;
+ }
+ // Ne jamais appeler Supabase depuis le callback onAuthStateChange :
+ // le callback est différé et on réutilise directement session.user.
+ Promise.all([
+  loadCoach().catch(e=>say('coachStatus','Erreur coach : '+e.message)),
+  loadAthlete().catch(e=>say('athletePrograms','Erreur Training : '+e.message)),
+  loadMessages().catch(e=>say('messagesMount','Erreur messagerie : '+e.message))
+ ]).then(()=>{if(revision===sessionRevision&&user?.id===nextId)subscribe();});
+}
+function start(){
+ addUI();db=window.RoundUpCloud?.client;
+ if(!db){setTimeout(start,250);return;}
+ bind();
+ db.auth.getSession().then(({data,error})=>{
+  if(error){console.error('ROUNDUP session:',error);return;}
+  handleSession(data?.session||null);
+ }).catch(e=>console.error('ROUNDUP session:',e));
+ db.auth.onAuthStateChange((event,session)=>{
+  if(!['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT','PASSWORD_RECOVERY'].includes(event))return;
+  // Sortir du callback avant toute requête Supabase pour éviter les blocages d'auth.
+  setTimeout(()=>handleSession(session),0);
+ });
+}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();
